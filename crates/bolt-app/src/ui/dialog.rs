@@ -69,6 +69,18 @@ impl Workspace {
                 false,
                 *error,
             ),
+            Dialog::Detail { field, .. } => (
+                field.label().into(),
+                match field {
+                    bolt_core::details::Field::Tags => {
+                        "Separate tags with semicolons. Leave empty to remove them.".into()
+                    }
+                    _ => "Stored in the file itself. Leave empty to remove it.".into(),
+                },
+                "Save",
+                false,
+                None,
+            ),
             Dialog::SelectPattern => (
                 "Select by name".into(),
                 "Use * for any text and ? for one character, like *.png or report-??.".into(),

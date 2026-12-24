@@ -33,6 +33,10 @@ pub struct Limits {
     pub max_files: usize,
     /// Longest snippet kept, in characters.
     pub snippet_chars: usize,
+    /// Office documents and PDFs larger than this are skipped.
+    pub max_document_bytes: u64,
+    /// How much of a document's text is looked at.
+    pub document_chars: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -72,7 +76,7 @@ fn first_match(text: &str, needle: &str, snippet_chars: usize) -> Option<(usize,
     })
 }
 
-/// Searches every text file under `root` for `needle`, ignoring case, and calls `found` for each file
+/// Searches every text file, Office document and PDF under `root` for `needle`, ignoring case, and calls `found` for each file
 /// that contains it. Junctions and symlinks are not followed. Set `cancel` to stop.
 pub fn search(
     root: &Path,
@@ -112,14 +116,27 @@ pub fn search(
                 summary.stopped_early = true;
                 return summary;
             }
-            if attrs & NOT_LOCAL != 0 || meta.len() == 0 || meta.len() > limits.max_file_bytes {
+            if attrs & NOT_LOCAL != 0 || meta.len() == 0 {
                 continue;
             }
             let path = entry.path();
-            let Ok(bytes) = std::fs::read(&path) else { continue };
+            let document = path
+                .extension()
+                .and_then(|ext| crate::rich::kind_of(&ext.to_string_lossy()))
+                .is_some_and(|kind| !matches!(kind, crate::rich::Kind::Media));
+            let text = if document {
+                if meta.len() > limits.max_document_bytes {
+                    continue;
+                }
+                crate::rich::document_text(&path, limits.document_chars)
+            } else {
+                if meta.len() > limits.max_file_bytes {
+                    continue;
+                }
+                std::fs::read(&path).ok().and_then(|bytes| decode(&bytes))
+            };
             summary.files_read += 1;
-            let Some((line, text)) = decode(&bytes).and_then(|text| first_match(&text, &needle, limits.snippet_chars))
-            else {
+            let Some((line, text)) = text.and_then(|text| first_match(&text, &needle, limits.snippet_chars)) else {
                 continue;
             };
             found(ContentHit { path, line, text });
@@ -142,6 +159,8 @@ mod tests {
         max_hits: 10,
         max_files: 100,
         snippet_chars: 12,
+        max_document_bytes: 1024 * 1024,
+        document_chars: 10_000,
     };
 
     #[test]
@@ -192,5 +211,23 @@ mod tests {
         let mut count = 0;
         assert!(search(root, "needle", one, &never, |_| count += 1).stopped_early);
         assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn finds_words_inside_a_word_document() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let root = temp.path();
+        std::fs::create_dir(root.join("word")).unwrap();
+        let xml = "<w:document><w:body><w:p><w:r><w:t>Quarterly budget review</w:t></w:r></w:p></w:body></w:document>";
+        std::fs::write(root.join("word").join("document.xml"), xml).unwrap();
+        let zipped = crate::archive::compress(&[root.join("word")]).unwrap();
+        let docx = root.join("report.docx");
+        assert!(zipped.starts_with(root) && docx.starts_with(root));
+        std::fs::rename(&zipped, &docx).unwrap();
+        std::fs::remove_dir_all(root.join("word")).unwrap();
+        let mut hits = Vec::new();
+        search(root, "BUDGET", LIMITS, &AtomicBool::new(false), |hit| hits.push(hit));
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].path, docx);
     }
 }

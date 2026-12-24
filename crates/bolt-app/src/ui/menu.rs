@@ -50,6 +50,10 @@ pub enum MenuCmd {
     Compress,
     Extract,
     CompressMenu,
+    /// Title, tags, comment and rating of the selected file.
+    DetailsMenu,
+    EditDetail(bolt_core::details::Field),
+    Rate(u8),
     /// Print and picture actions for the selected file.
     ActionsMenu,
     CompressAs(&'static str),

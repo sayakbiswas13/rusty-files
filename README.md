@@ -124,8 +124,9 @@ the copy you built (it looks in `%USERPROFILE%\.bolt-target\release`, or pass `-
   never been installed or run end to end. Without it the index is built by a normal scan.
 - Not tested at 150–200% display scaling or on mixed-DPI monitors.
 - Shortcuts that use Ctrl, Shift or Alt are bound but were not pressed by the automated tests.
-- Missing compared with Explorer: gallery view,
-  mapping network drives, editing file details. See [docs/explorer-parity.md](docs/explorer-parity.md).
+- Missing compared with Explorer: playing video or audio in the preview, pause and a speed graph for copies,
+  password-protected archives, and columns that need each file read (author, dimensions).
+  See [docs/explorer-parity.md](docs/explorer-parity.md).
 - Windows 11 only. Replacing Win+E relies on behaviour found by experiment on one Windows build.
 
 ## Project layout

@@ -17,6 +17,7 @@ gpui_kit::assets::icon_assets!(
         ArrowRight,
         ArrowUp,
         RotateCw,
+        Tag,
         RotateCcw,
         Printer,
         Wallpaper,
@@ -131,6 +132,7 @@ pub const ROTATE_CW: &str = "icons/rotate-cw.svg";
 pub const ROTATE_CCW: &str = "icons/rotate-ccw.svg";
 pub const WALLPAPER: &str = "icons/wallpaper.svg";
 pub const STAR: &str = "icons/star.svg";
+pub const TAG: &str = "icons/tag.svg";
 pub const VIEW_COMPACT: &str = "icons/table-of-contents.svg";
 pub const VIEW_TILES: &str = "icons/layout-list.svg";
 pub const VIEW_CONTENT: &str = "icons/rows-3.svg";

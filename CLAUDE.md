@@ -296,6 +296,14 @@ not done or not verified. Things worth knowing before changing code:
   (`shell::run_verb`); `shell:` names typed in the path bar are resolved off-thread (`places::shell_folder`) and
   come back as `OpMsg::Go`. Saved searches: `Workspace::saved_searches`, `memory.rs::toggle_saved_search`; the
   palette's save entry is always the last item (`save_item`), so Enter never hits it by accident.
+- File details: `bolt_core::details` (title, tags, comment, rating through `IPropertyStore`, `GPS_READWRITE`);
+  the menu offers it only for `theme::DETAIL_TYPES`; the value is read off-thread (`OpMsg::Detail`) before the box opens.
+- Network: `bolt_core::network` (WNet enumeration, slow: about 30 s here with nothing found). `Workspace::navigate`
+  turns a bare `\\server` into `browse_network`, which answers with a paths menu (`OpMsg::Network`).
+- Content search reads documents through `rich::document_text`: Office XML via `tar.exe`, PDF via the registered
+  `IFilter`. `LoadIFilter` fails for Windows' PDF filter, so `stream_filter` creates it and loads from a stream.
+- Back/forward history is saved with the session (`tab-history.txt`, `theme::HISTORY_KEPT` per tab) and applied in
+  `apply_saved` from `Workspace::pending_history`. Redo is `file_ops::Redo` (moves/renames, or copies into one folder).
 - `BOLT_TEST_POSTED_POINTER=1` keeps posted (fake) pointer moves from being discarded as stale; tests only.
 
 ## Working rules

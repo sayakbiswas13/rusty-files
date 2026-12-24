@@ -617,3 +617,14 @@ pub const PRINTABLE: [&str; 12] = [
 ];
 /// How many saved searches are kept.
 pub const SAVED_SEARCHES_KEPT: usize = 30;
+
+/// File types whose details (title, tags, comment, rating) Windows can store in the file itself.
+pub const DETAIL_TYPES: [&str; 14] = [
+    "jpg", "jpeg", "tif", "tiff", "mp3", "m4a", "flac", "wma", "mp4", "mov", "wmv", "docx", "xlsx", "pptx",
+];
+/// Back and forward entries kept per tab between runs.
+pub const HISTORY_KEPT: usize = 50;
+/// Content search: Office documents and PDFs larger than this are skipped.
+pub const CONTENT_MAX_DOCUMENT_BYTES: u64 = 32 * 1024 * 1024;
+/// Content search: how much of a document's text is looked at.
+pub const CONTENT_DOCUMENT_CHARS: usize = 400_000;

@@ -274,6 +274,16 @@ unsafe fn bitmap_file(bitmap: HBITMAP) -> Option<Vec<u8>> {
 
 /// Pulls one part out of a zipped document with the system's `tar.exe` and keeps its text.
 fn office_text(path: &Path, part: &str, max_chars: usize) -> Result<Rich, String> {
+    let text = office_plain(path, part, max_chars).ok_or("No text to preview in this document")?;
+    Ok(Rich {
+        picture: None,
+        text: Some(text),
+        caption: "Text only".into(),
+    })
+}
+
+/// The text of one part of a zipped document, or `None` when there is none.
+pub fn office_plain(path: &Path, part: &str, max_chars: usize) -> Option<String> {
     let output = Command::new(crate::archive::system_tool("tar.exe"))
         .arg("-x")
         .arg("-O")
@@ -282,19 +292,131 @@ fn office_text(path: &Path, part: &str, max_chars: usize) -> Result<Rich, String
         .arg(part)
         .creation_flags(CREATE_NO_WINDOW)
         .output()
-        .map_err(|error| error.to_string())?;
-    if output.stdout.is_empty() {
-        return Err("No text to preview in this document".into());
-    }
+        .ok()?;
     let text = xml_text(&String::from_utf8_lossy(&output.stdout), max_chars);
-    if text.is_empty() {
-        return Err("No text to preview in this document".into());
+    (!text.is_empty()).then_some(text)
+}
+
+/// The text of a document, for searching: Office files through their XML, PDFs through the
+/// text filter Windows has installed for them (none installed: `None`). Never for cloud placeholders.
+pub fn document_text(path: &Path, max_chars: usize) -> Option<String> {
+    let ext = path.extension()?.to_string_lossy().into_owned();
+    match kind_of(&ext)? {
+        Kind::Office(part) => office_plain(path, part, max_chars),
+        Kind::Pdf => on_com_thread(|| Ok(filter_text(path, max_chars))).ok().flatten(),
+        Kind::Media => None,
     }
-    Ok(Rich {
-        picture: None,
-        text: Some(text),
-        caption: "Text only".into(),
-    })
+}
+
+/// A default string value under HKEY_CLASSES_ROOT.
+fn class_string(key: &str) -> Option<Vec<u16>> {
+    use windows::Win32::System::Registry::{HKEY_CLASSES_ROOT, RRF_RT_REG_SZ, RegGetValueW};
+    let key: Vec<u16> = key.encode_utf16().chain(Some(0)).collect();
+    let mut buffer = [0u16; 128];
+    let mut bytes = (buffer.len() * 2) as u32;
+    // SAFETY: the key is NUL-terminated; the buffer is `bytes` bytes and writable.
+    let code = unsafe {
+        RegGetValueW(
+            HKEY_CLASSES_ROOT,
+            PCWSTR(key.as_ptr()),
+            PCWSTR::null(),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buffer.as_mut_ptr().cast()),
+            Some(&mut bytes),
+        )
+    };
+    let len = buffer.iter().position(|unit| *unit == 0)?;
+    (code.0 == 0 && len > 0).then(|| buffer[..=len].to_vec())
+}
+
+/// The text filter registered for this file's type, created directly and given the file as a stream.
+fn stream_filter(path: &Path, wide: &[u16]) -> Option<windows::Win32::Storage::IndexServer::IFilter> {
+    use windows::Win32::Storage::IndexServer::IFilter;
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CLSIDFromString, CoCreateInstance};
+    use windows::Win32::UI::Shell::PropertiesSystem::IInitializeWithStream;
+    use windows::Win32::UI::Shell::SHCreateStreamOnFileEx;
+    const FILTER_SLOT: &str = "{89BCB740-6119-101A-BCB7-00DD010655AF}";
+    let ext = path.extension()?.to_string_lossy().into_owned();
+    let handler = String::from_utf16_lossy(&class_string(&format!(".{ext}\\PersistentHandler"))?);
+    let handler = handler.trim_end_matches('\0');
+    let class = class_string(&format!("CLSID\\{handler}\\PersistentAddinsRegistered\\{FILTER_SLOT}"))?;
+    // SAFETY: the strings are NUL-terminated; the stream is opened read-only (mode 0) and the
+    // filter keeps its own reference to it.
+    unsafe {
+        let class = CLSIDFromString(PCWSTR(class.as_ptr())).ok()?;
+        let filter: IFilter = CoCreateInstance(&class, None, CLSCTX_INPROC_SERVER).ok()?;
+        let stream = SHCreateStreamOnFileEx(PCWSTR(wide.as_ptr()), 0, 0, false, None).ok()?;
+        filter
+            .cast::<IInitializeWithStream>()
+            .ok()?
+            .Initialize(&stream, 0)
+            .ok()?;
+        Some(filter)
+    }
+}
+
+/// Reads a file's text through its registered `IFilter`, as Windows Search does.
+fn filter_text(path: &Path, max_chars: usize) -> Option<String> {
+    use windows::Win32::Storage::IndexServer::{
+        CHUNK_TEXT, FILTER_E_NO_MORE_TEXT, FILTER_S_LAST_TEXT, IFILTER_INIT_CANON_PARAGRAPHS, IFilter, LoadIFilter,
+        STAT_CHUNK,
+    };
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::core::{IUnknown, PWSTR};
+    const NAMED_BY_STRING: u32 = 0; // PRSPEC_LPWSTR: the chunk's property name is ours to free.
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut raw = std::ptr::null_mut();
+    // SAFETY: `wide` is NUL-terminated; on success `raw` is an owned interface pointer, taken over once.
+    let loaded = unsafe {
+        match LoadIFilter(PCWSTR(wide.as_ptr()), None::<&IUnknown>, &mut raw) {
+            Ok(()) if !raw.is_null() => IUnknown::from_raw(raw).cast::<IFilter>().ok(),
+            _ => None,
+        }
+    };
+    // Newer filters (the PDF one in Windows) only load from a stream.
+    let filter = loaded.or_else(|| stream_filter(path, &wide))?;
+    let mut flags = 0u32;
+    // SAFETY: no attributes are asked for; `flags` is a valid out-pointer.
+    if unsafe { filter.Init(IFILTER_INIT_CANON_PARAGRAPHS.0 as u32, &[], &mut flags) } < 0 {
+        return None;
+    }
+    let mut text = String::new();
+    let mut buffer = vec![0u16; 8192];
+    'chunks: loop {
+        let mut chunk = STAT_CHUNK::default();
+        // SAFETY: `chunk` is a valid out-structure.
+        if unsafe { filter.GetChunk(&mut chunk) } != 0 {
+            break; // End of the document, or a part the filter cannot read.
+        }
+        // SAFETY: when the property is named by string, the filter allocated that string for us.
+        unsafe {
+            if chunk.attribute.psProperty.ulKind.0 == NAMED_BY_STRING {
+                CoTaskMemFree(Some(chunk.attribute.psProperty.Anonymous.lpwstr.0 as *const _));
+            }
+        }
+        if chunk.flags.0 & CHUNK_TEXT.0 == 0 {
+            continue;
+        }
+        loop {
+            let mut count = buffer.len() as u32;
+            // SAFETY: the buffer holds `count` characters; the filter writes at most that many.
+            let code = unsafe { filter.GetText(&mut count, PWSTR(buffer.as_mut_ptr())) };
+            if code < 0 || code == FILTER_E_NO_MORE_TEXT.0 {
+                break;
+            }
+            text.push_str(&String::from_utf16_lossy(&buffer[..(count as usize).min(buffer.len())]));
+            if text.len() >= max_chars.saturating_mul(4) {
+                break 'chunks;
+            }
+            if code == FILTER_S_LAST_TEXT.0 {
+                break;
+            }
+        }
+        text.push('\n');
+    }
+    let text: String = text.chars().take(max_chars).collect();
+    (!text.trim().is_empty()).then_some(text)
 }
 
 /// The readable text of a document's XML: tags dropped, paragraphs on their own lines.

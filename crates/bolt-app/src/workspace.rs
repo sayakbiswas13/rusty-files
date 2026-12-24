@@ -398,7 +398,9 @@ pub struct Workspace {
     /// What each undoable operation did, oldest first.
     pub(crate) undo_stack: Vec<Vec<bolt_core::ops::Change>>,
     /// Undone moves and renames as `(from, to)`, and whether the running operation is a redo.
-    pub(crate) redo_stack: Vec<Vec<(PathBuf, PathBuf)>>,
+    pub(crate) redo_stack: Vec<crate::file_ops::Redo>,
+    /// Saved back/forward entries waiting for the session's tabs: tab, forward?, folder.
+    pub(crate) pending_history: Vec<(usize, bool, PathBuf)>,
     pub(crate) redoing: bool,
     type_ahead: String,
     type_ahead_at: Option<Instant>,
@@ -862,6 +864,7 @@ impl Workspace {
             name_input,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            pending_history: Vec::new(),
             redoing: false,
             type_ahead: String::new(),
             type_ahead_at: None,
@@ -1168,6 +1171,10 @@ impl Workspace {
     // ---- Navigation ------------------------------------------------------
 
     pub fn navigate(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        // A computer on the network has no files of its own: show its shared folders to pick from.
+        if let Some(server) = bolt_core::network::server_only(&path) {
+            return self.browse_network(Some(server), cx);
+        }
         let tab = self.tab_mut();
         if tab.path == path {
             // Leaving the Home page for the folder underneath it.
@@ -1244,6 +1251,10 @@ impl Workspace {
         self.editing_path = false;
         self.clear_path_suggestions();
         let typed = text.trim().trim_matches('"');
+        if let Some(server) = bolt_core::network::server_only(std::path::Path::new(typed)) {
+            self.focus_list(window, cx);
+            return self.browse_network(Some(server), cx);
+        }
         if typed.get(..6).is_some_and(|start| start.eq_ignore_ascii_case("shell:")) {
             // A shell name ("shell:Downloads"): the shell is asked on a background thread.
             let (tx, name) = (self.ops_tx.clone(), typed.to_string());

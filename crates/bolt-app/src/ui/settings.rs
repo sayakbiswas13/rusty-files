@@ -116,10 +116,25 @@ impl Workspace {
             tabs: self.tabs.iter().map(|t| t.path.clone()).collect(),
             active: self.active,
         };
+        // Where Back and Forward lead in each tab, so they still work after a restart.
+        let mut history = Vec::new();
+        for (ix, tab) in self.tabs.iter().enumerate() {
+            for (mark, list) in [("B", &tab.back), ("F", &tab.forward)] {
+                let skip = list.len().saturating_sub(theme::HISTORY_KEPT);
+                history.extend(
+                    list.iter()
+                        .skip(skip)
+                        .map(|path| format!("{ix}\t{mark}\t{}", path.display())),
+                );
+            }
+        }
         cx.background_executor()
             .spawn(async move {
                 if let Some(file) = settings::session_file() {
                     let _ = settings::save_session(&file, &session);
+                }
+                if let Some(file) = settings::config_file(crate::memory::HISTORY_FILE) {
+                    let _ = settings::save_lines(&file, &history);
                 }
             })
             .detach();
@@ -171,6 +186,11 @@ impl Workspace {
             }
             // The tab opened before the session was known gives way to the saved ones.
             self.close_tab(first, window, cx);
+            for (ix, forward, path) in std::mem::take(&mut self.pending_history) {
+                if let Some(tab) = self.tabs.get_mut(ix) {
+                    if forward { &mut tab.forward } else { &mut tab.back }.push(path);
+                }
+            }
             self.activate_tab(session.active.min(self.tabs.len() - 1), window, cx);
         } else {
             for tab in &mut self.tabs {

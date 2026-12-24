@@ -35,6 +35,11 @@ pub enum Dialog {
     },
     /// Asks for a wildcard and selects the names that fit.
     SelectPattern,
+    /// One of a file's own details, typed into the box.
+    Detail {
+        path: PathBuf,
+        field: bolt_core::details::Field,
+    },
     /// A new folder that the selected items move into.
     GroupInto {
         parent: PathBuf,
@@ -49,6 +54,16 @@ pub enum Dialog {
     },
 }
 
+/// What Ctrl+Y does again after an undo.
+pub(crate) enum Redo {
+    /// Moves and renames: each item goes from the first path to the second.
+    Restore(Vec<(PathBuf, PathBuf)>),
+    Copy {
+        sources: Vec<PathBuf>,
+        dest_dir: PathBuf,
+    },
+}
+
 /// Results coming back from shell threads.
 pub enum OpMsg {
     Done {
@@ -58,6 +73,17 @@ pub enum OpMsg {
     Notice(String),
     /// Open this folder in the active tab.
     Go(PathBuf),
+    /// A detail's present value was read: ask for the new one.
+    Detail {
+        path: PathBuf,
+        field: bolt_core::details::Field,
+        value: String,
+    },
+    /// Computers or shared folders found on the network.
+    Network {
+        title: String,
+        paths: Vec<PathBuf>,
+    },
     /// A finished SHA-256, to copy.
     Hashed(String),
     /// Files found so far by a search inside files; `summary` arrives with the last batch.
@@ -371,6 +397,19 @@ impl Workspace {
         match msg {
             OpMsg::Notice(text) => self.set_notice(text, cx),
             OpMsg::Go(path) => self.navigate(path, window, cx),
+            OpMsg::Detail { path, field, value } => {
+                self.name_input
+                    .update(cx, |input, cx| input.set_value(value, window, cx));
+                self.open_dialog(Dialog::Detail { path, field }, window, cx);
+            }
+            OpMsg::Network { title, paths } => {
+                if paths.is_empty() {
+                    self.set_notice(format!("{title}: nothing found"), cx);
+                } else {
+                    let at = window.mouse_position();
+                    self.open_paths_menu(title, paths, at, window, cx);
+                }
+            }
             OpMsg::Hashed(hash) => {
                 self.set_notice(format!("SHA-256 copied: {hash}"), cx);
                 cx.write_to_clipboard(ClipboardItem::new_string(hash));
@@ -710,6 +749,46 @@ impl Workspace {
     }
 
     /// Packs the selection into a new ZIP beside it.
+    /// Saves one of a file's details on a background thread and says how it went.
+    pub(crate) fn write_detail(
+        &mut self,
+        cx: &mut Context<Self>,
+        work: impl FnOnce() -> Result<(), String> + Send + 'static,
+    ) {
+        if self.zip_blocks() {
+            return;
+        }
+        let tx = self.ops_tx.clone();
+        cx.background_executor()
+            .spawn(async move {
+                let text = match work() {
+                    Ok(()) => "Details saved".to_string(),
+                    Err(error) => error,
+                };
+                let _ = tx.send(OpMsg::Notice(text)).await;
+            })
+            .detach();
+    }
+
+    /// Looks for computers and shared folders (`None`), or one computer's shared folders,
+    /// and offers them in a menu. Windows can take a while to answer.
+    pub(crate) fn browse_network(&mut self, server: Option<String>, cx: &mut Context<Self>) {
+        let tx = self.ops_tx.clone();
+        self.set_notice("Looking at the network\u{2026}".into(), cx);
+        cx.background_executor()
+            .spawn(async move {
+                let (title, paths) = match server {
+                    Some(server) => (
+                        format!("Shared by {}", server.trim_start_matches('\\')),
+                        bolt_core::network::shares(&server),
+                    ),
+                    None => ("Network".to_string(), bolt_core::network::places()),
+                };
+                let _ = tx.send(OpMsg::Network { title, paths }).await;
+            })
+            .detach();
+    }
+
     /// Runs a shell verb on `path`; a failure shows as a message.
     pub(crate) fn run_verb_on(&mut self, path: PathBuf, verb: &'static str) {
         let tx = self.ops_tx.clone();
@@ -974,6 +1053,9 @@ impl Workspace {
                     })
                 });
             }
+            Dialog::Detail { path, field } => {
+                self.write_detail(cx, move || bolt_core::details::write(&path, field, &typed));
+            }
             Dialog::SelectPattern => {
                 let tab = self.tab_mut();
                 tab.selection.clear();
@@ -1135,16 +1217,32 @@ impl Workspace {
         let Some(changes) = self.undo_stack.pop() else {
             return self.set_notice("Nothing to undo".into(), cx);
         };
-        // Moves and renames can be done again afterwards.
-        let again: Vec<(PathBuf, PathBuf)> = changes
+        // Moves, renames and copies can be done again afterwards.
+        let moved: Vec<(PathBuf, PathBuf)> = changes
             .iter()
             .filter_map(|change| match change {
                 Change::Moved { from, to } | Change::Renamed { from, to } => Some((from.clone(), to.clone())),
                 _ => None,
             })
             .collect();
-        if again.len() == changes.len() {
-            self.redo_stack.push(again);
+        let copied: Vec<(&PathBuf, Option<&std::path::Path>)> = changes
+            .iter()
+            .filter_map(|change| match change {
+                Change::Copied { from, to } => Some((from, to.parent())),
+                _ => None,
+            })
+            .collect();
+        let one_folder = copied.first().and_then(|(_, dir)| *dir);
+        if !changes.is_empty() && moved.len() == changes.len() {
+            self.redo_stack.push(Redo::Restore(moved));
+        } else if let Some(dest_dir) = one_folder
+            && copied.len() == changes.len()
+            && copied.iter().all(|(_, dir)| *dir == Some(dest_dir))
+        {
+            self.redo_stack.push(Redo::Copy {
+                sources: copied.iter().map(|(from, _)| (*from).clone()).collect(),
+                dest_dir: dest_dir.to_path_buf(),
+            });
         } else {
             self.redo_stack.clear();
         }
@@ -1178,13 +1276,16 @@ impl Workspace {
         self.set_notice("Undoing\u{2026}".into(), cx);
     }
 
-    /// Does the last undone move or rename again.
+    /// Does the last undone move, rename or copy again.
     pub(crate) fn redo(&mut self, cx: &mut Context<Self>) {
-        let Some(items) = self.redo_stack.pop() else {
-            return self.set_notice("Nothing to redo (moves and renames can be redone)".into(), cx);
+        let Some(again) = self.redo_stack.pop() else {
+            return self.set_notice("Nothing to redo (moves, renames and copies can be redone)".into(), cx);
         };
         self.redoing = true;
-        self.start_op(Op::Restore { items }, true);
+        match again {
+            Redo::Restore(items) => self.start_op(Op::Restore { items }, true),
+            Redo::Copy { sources, dest_dir } => self.start_op(Op::Copy { sources, dest_dir }, true),
+        }
         self.set_notice("Redoing\u{2026}".into(), cx);
     }
 
@@ -1276,6 +1377,10 @@ impl Workspace {
                     let ext = tab.listing.ext(entry as usize);
                     let printable =
                         theme::PRINTABLE.contains(&String::from_utf16_lossy(ext).to_ascii_lowercase().as_str());
+                    let kind = String::from_utf16_lossy(ext).to_ascii_lowercase();
+                    if theme::DETAIL_TYPES.contains(&kind.as_str()) {
+                        items.push(item(I::TAG, "Edit details", "", C::DetailsMenu));
+                    }
                     if printable || crate::icons::is_picture(ext) {
                         items.push(item(I::PRINT, "Print and picture tools", "", C::ActionsMenu));
                     }
@@ -1402,6 +1507,51 @@ impl Workspace {
                     cx.notify();
                 }
                 return;
+            }
+            C::DetailsMenu => {
+                use crate::icons as I;
+                use bolt_core::details::Field;
+                let mut rows = vec![
+                    item(I::BACK, "Back", "", C::Back),
+                    item(I::RENAME, "Title\u{2026}", "", C::EditDetail(Field::Title)).divider(),
+                    item(I::TAG, "Tags\u{2026}", "", C::EditDetail(Field::Tags)),
+                    item(I::RENAME, "Comment\u{2026}", "", C::EditDetail(Field::Comment)),
+                ];
+                for stars in (1..=5u8).rev() {
+                    let label = format!("{stars} star{}", if stars == 1 { "" } else { "s" });
+                    let mut row = item(I::STAR, "", "", C::Rate(stars));
+                    row.label = label.into();
+                    rows.push(if stars == 5 { row.divider() } else { row });
+                }
+                rows.push(item(I::STAR, "No rating", "", C::Rate(0)));
+                if let Some(menu) = &mut self.menu {
+                    let previous = std::mem::replace(&mut menu.items, rows);
+                    menu.root.get_or_insert(previous);
+                    menu.active = None;
+                    cx.notify();
+                }
+                return;
+            }
+            C::EditDetail(field) => {
+                let field = *field;
+                if let Some(path) = self.selected_paths().into_iter().next() {
+                    let tx = self.ops_tx.clone();
+                    cx.background_executor()
+                        .spawn(async move {
+                            let msg = match bolt_core::details::read(&path, field) {
+                                Ok(value) => OpMsg::Detail { path, field, value },
+                                Err(error) => OpMsg::Notice(error),
+                            };
+                            let _ = tx.send(msg).await;
+                        })
+                        .detach();
+                }
+            }
+            C::Rate(stars) => {
+                let stars = *stars;
+                if let Some(path) = self.selected_paths().into_iter().next() {
+                    self.write_detail(cx, move || bolt_core::details::rate(&path, stars));
+                }
             }
             C::ActionsMenu => {
                 use crate::icons as I;
@@ -1653,6 +1803,9 @@ impl Workspace {
             | C::NewMenu
             | C::CompressMenu
             | C::ActionsMenu
+            | C::DetailsMenu
+            | C::EditDetail(_)
+            | C::Rate(_)
             | C::Back
             | C::None => {}
         }

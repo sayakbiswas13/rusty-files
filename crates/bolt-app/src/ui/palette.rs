@@ -303,6 +303,8 @@ impl Workspace {
                     max_hits: theme::CONTENT_MAX_HITS,
                     max_files: theme::CONTENT_MAX_FILES,
                     snippet_chars: theme::CONTENT_SNIPPET_CHARS,
+                    max_document_bytes: theme::CONTENT_MAX_DOCUMENT_BYTES,
+                    document_chars: theme::CONTENT_DOCUMENT_CHARS,
                 };
                 let started = std::time::Instant::now();
                 let mut hits = Vec::new();

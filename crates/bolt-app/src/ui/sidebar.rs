@@ -22,6 +22,7 @@ pub struct DraggedPin {
 pub(crate) enum SideTarget {
     Home,
     Folder(PathBuf),
+    Network,
     Bin,
     Settings,
 }
@@ -48,7 +49,7 @@ impl Workspace {
         places
             .chain(drives)
             .chain(recent)
-            .chain([SideTarget::Bin, SideTarget::Settings])
+            .chain([SideTarget::Network, SideTarget::Bin, SideTarget::Settings])
             .collect()
     }
 
@@ -89,6 +90,7 @@ impl Workspace {
                 self.navigate(path, window, cx);
                 self.focus_list(window, cx);
             }
+            Some(SideTarget::Network) => self.browse_network(None, cx),
             Some(SideTarget::Bin) => {
                 self.show_bin(cx);
                 self.focus_list(window, cx);
@@ -252,7 +254,7 @@ impl Workspace {
             .role(Role::Button)
             .aria_label("Settings")
             .border(theme::BORDER)
-            .border_color(ring(self.side_ring == Some(after_folders + 1)))
+            .border_color(ring(self.side_ring == Some(after_folders + 2)))
             .when(self.settings_open, |el| el.bg(t.accent_soft))
             .hover(move |s| s.bg(hover))
             .active(move |s| s.bg(pressed))
@@ -279,13 +281,32 @@ impl Workspace {
             .role(Role::Button)
             .aria_label("Recycle Bin")
             .border(theme::BORDER)
-            .border_color(ring(self.side_ring == Some(after_folders)))
+            .border_color(ring(self.side_ring == Some(after_folders + 1)))
             .when(bin_open, |el| el.bg(t.accent_soft))
             .hover(move |s| s.bg(hover))
             .active(move |s| s.bg(pressed))
             .on_click(cx.listener(|this, _, _, cx| this.show_bin(cx)))
             .child(icon(icons::DELETE, t.text_secondary))
             .child(div().flex_1().min_w_0().child("Recycle Bin"));
+        let network = div()
+            .id("sidebar-network")
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme::S2)
+            .h(theme::ROW_HEIGHT)
+            .px(theme::S3)
+            .rounded(theme::RADIUS)
+            .cursor_pointer()
+            .role(Role::Button)
+            .aria_label("Network")
+            .border(theme::BORDER)
+            .border_color(ring(self.side_ring == Some(after_folders)))
+            .hover(move |s| s.bg(hover))
+            .active(move |s| s.bg(pressed))
+            .on_click(cx.listener(|this, _, _, cx| this.browse_network(None, cx)))
+            .child(icon(icons::NETWORK, t.text_secondary))
+            .child(div().flex_1().min_w_0().child("Network"));
         div()
             .flex()
             .flex_col()
@@ -304,6 +325,7 @@ impl Workspace {
                     .pt(theme::S2)
                     .border_t(theme::BORDER)
                     .border_color(t.border)
+                    .child(network)
                     .child(bin)
                     .child(settings),
             )

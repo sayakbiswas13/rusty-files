@@ -37,9 +37,9 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | Refresh (F5, Ctrl+R) | Yes | |
 | Home page with Recent and Favourites | Yes | sidebar Home: drives with free space, pinned, recent |
 | This PC view (drives as tiles) | Yes | on the Home page |
-| Network locations browsing | Partial | UNC paths open; no Network browser |
+| Network locations browsing | Partial | sidebar > Network lists nearby computers and connected or remembered shares in a menu; a computer (or `\\name` typed in the path bar) lists its shared folders. The lookup can take half a minute; on the test machine it found nothing, so the menu itself was not seen |
 | Recycle Bin as a folder | Yes | sidebar Recycle Bin: list, restore, delete permanently and empty (both ask first); click a heading to sort, the filter box filters by name. Sorting and filtering not seen with items in the bin |
-| Gallery | Partial | View > Gallery: every item at one large size with picture thumbnails (seen on screen). Not Explorer's photo collection across folders | |
+| Gallery | Partial | View > Gallery: every item at one large size with picture thumbnails (seen on screen). Not Explorer's photo collection across folders |
 | Open folder from another app (default file manager) | Yes | |
 | "Show in folder" selects the file | Yes | new today |
 | Win+E | Yes | while the app is running |
@@ -89,7 +89,7 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | Delete to Recycle Bin (Del, Ctrl+D) | Yes | |
 | Permanent delete with confirmation (Shift+Del) | Yes | |
 | Undo (Ctrl+Z) | Yes | not for deletions |
-| Redo (Ctrl+Y) | Partial | moves and renames only; not pressed in a test |
+| Redo (Ctrl+Y) | Partial | moves, renames and copies; not pressed in a test |
 | New folder (Ctrl+Shift+N) | Yes | |
 | New file (text document, etc.) | Yes | Ctrl+Alt+N, any name you type; new |
 | Create shortcut | Yes | item menu: a .lnk beside the item, never replacing a file. Seen: made in a temp folder |
@@ -97,16 +97,16 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | Drag out to / in from other apps | Partial | in: yes; out: not checked |
 | Progress window with pause, cancel, speed | Partial | progress and cancel; no pause or speed graph |
 | Conflict dialog (replace / skip / keep both) | Yes | Windows' own dialog |
-| Compress to ZIP / 7z / TAR, Extract all | Partial | ZIP, 7z, TAR, TAR.GZ out (7z made on screen; all four round-trip in tests); ZIP, TAR, GZ, 7z in, always into a new folder; no password | |
+| Compress to ZIP / 7z / TAR, Extract all | Partial | ZIP, 7z, TAR, TAR.GZ out (7z made on screen; all four round-trip in tests); ZIP, TAR, GZ, 7z in, always into a new folder; no password |
 | Browse inside a ZIP like a folder | Yes | a .zip opens like a folder (read-only): browse, open a file (a copy is unpacked to the temp folder), Extract the selection or everything into a new folder beside it. Seen on screen. No copy, drag-out or editing inside; other archive types still only extract |
 | Properties (Alt+Enter) | Yes | |
 | Share, Send to | Partial | through "More options" |
 | Pin to Quick access / sidebar | Yes | |
 | Pin to Start, Add to Favourites | Partial | through "More options" |
 | Open in Terminal | Yes | folder menu and Ctrl+`; also Open in VS Code |
-| Set as desktop background, Rotate, Print | Partial | item menu > Print and picture tools. Rotate right seen on a test picture; Print and Set as desktop background not clicked in a test | |
-| Mount / eject ISO, eject USB, format, BitLocker | Partial | Eject in the sidebar menu of a removable or disc drive (not tried: no such drive in tests); the rest through "More options" | |
-| Map network drive | Partial | palette: Map network drive / Disconnect network drive open Windows' own windows; a network drive's sidebar menu has Disconnect. Not opened in a test | |
+| Set as desktop background, Rotate, Print | Partial | item menu > Print and picture tools. Rotate right seen on a test picture; Print and Set as desktop background not clicked in a test |
+| Mount / eject ISO, eject USB, format, BitLocker | Partial | Eject in the sidebar menu of a removable or disc drive (not tried: no such drive in tests); the rest through "More options" |
+| Map network drive | Partial | palette: Map network drive / Disconnect network drive open Windows' own windows; a network drive's sidebar menu has Disconnect. Not opened in a test |
 | OneDrive status icons, Free up space / Always keep | Partial | cloud icon; actions through "More options" |
 
 ## 6. Context menu
@@ -127,9 +127,9 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 |---|---|---|
 | Search this folder (Ctrl+F, Ctrl+E, F3) | Yes | filters the folder by name; `*` and `?` wildcards match whole names (`*.txt`) |
 | Search everywhere | Yes | Ctrl+K, instant index |
-| Search file contents | Partial | Ctrl+K, then `content:words`: text files in the current folder and its subfolders, with the matching line; not PDF or Office text, not across the whole drive, no index |
+| Search file contents | Partial | Ctrl+K, then `content:words`: text files, Word/PowerPoint/Excel/OpenDocument files and PDFs (through Windows' own PDF text filter) in the current folder and its subfolders, with the matching line (seen on screen for .txt, .docx and .pdf). Not scanned PDFs, not across the whole drive, no index |
 | Filters: kind:, date:, size: | Yes | in Ctrl+K: `ext:pdf,docx`, `kind:folder`/`kind:file`, `size:>10mb`/`size:<1kb`, `date:today/week/month/year`; no date ranges or exact dates |
-| Search history, saved searches | Yes | recent searches are offered when the palette opens; "Save this search" at the end of the results keeps one (shown first, with a star). Seen with seeded lists; the save entry itself was not clicked in a test | |
+| Search history, saved searches | Yes | recent searches are offered when the palette opens; "Save this search" at the end of the results keeps one (shown first, with a star). Seen with seeded lists; the save entry itself was not clicked in a test |
 
 ## 8. Preview and details
 
@@ -137,7 +137,7 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 |---|---|---|
 | Image and text preview | Yes | |
 | PDF, Office, video, audio preview | Partial | PDF: first page drawn by Windows' own reader. Word, PowerPoint, Excel, OpenDocument: text only. Video and audio: the system's frame or cover, length and frame size; no playback. Old .doc/.xls/.ppt: icon only |
-| Edit details (tags, title, rating) | No | |
+| Edit details (tags, title, rating) | Partial | item menu > Edit details: title, tags, comment, star rating, written into the file by Windows' property system (JPEG, TIFF, MP3, MP4, modern Office files…). Tags seen on screen on a test JPEG; other types and fields only through the same code path. Not shown in the preview panel |
 | Thumbnails for pictures | Yes | videos and PDFs: no |
 
 ## 9. Settings (Folder Options)
@@ -149,7 +149,7 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | Show full path in title bar | Yes | Settings: the window title (taskbar, Alt+Tab) is the full path; otherwise the folder name. Not looked at on the taskbar |
 | Launch folder windows in a separate process | No | n/a |
 | Restore previous windows at sign-in | Yes | tabs |
-| Clear history | Partial | Settings: Clear recent folders; back/forward history is per tab and not kept |
+| Clear history | Yes | Settings: Clear recent folders also clears searches and every tab's back/forward history; that history is now kept between runs (seen: Back works after a restart) |
 
 ## 10. Keyboard shortcuts
 

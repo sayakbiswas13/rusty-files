@@ -13,6 +13,7 @@ const VIEWS_FILE: &str = "folder-views.txt";
 const RECENT_FILE: &str = "recent-folders.txt";
 const SEARCHES_FILE: &str = "search-history.txt";
 const SAVED_FILE: &str = "saved-searches.txt";
+pub(crate) const HISTORY_FILE: &str = "tab-history.txt";
 
 fn view_name(mode: ViewMode) -> &'static str {
     match mode {
@@ -91,6 +92,7 @@ pub struct Remembered {
     recent: Vec<String>,
     searches: Vec<String>,
     saved: Vec<String>,
+    history: Vec<String>,
 }
 
 pub fn read() -> Remembered {
@@ -104,11 +106,24 @@ pub fn read() -> Remembered {
         recent: lines(RECENT_FILE),
         searches: lines(SEARCHES_FILE),
         saved: lines(SAVED_FILE),
+        history: lines(HISTORY_FILE),
     }
 }
 
 impl Workspace {
     pub(crate) fn restore_memory(&mut self, remembered: Remembered) {
+        // Each line: tab number, B (back) or F (forward), folder. Applied when the tabs are restored.
+        self.pending_history = remembered
+            .history
+            .iter()
+            .filter_map(|line| {
+                let mut parts = line.splitn(3, '\t');
+                let tab = parts.next()?.parse().ok()?;
+                let forward = parts.next()? == "F";
+                let path = PathBuf::from(parts.next()?);
+                path.is_absolute().then_some((tab, forward, path))
+            })
+            .collect();
         self.folder_views = remembered.views.iter().filter_map(|line| parse_view(line)).collect();
         // Folders opened before the file was read stay in front.
         let mut recent = std::mem::take(&mut self.recent_folders);
@@ -194,7 +209,12 @@ impl Workspace {
         self.save_memory(cx);
         self.search_history.clear();
         self.save_search_history(cx);
-        self.set_notice("Cleared recent folders and searches".into(), cx);
+        for tab in &mut self.tabs {
+            tab.back.clear();
+            tab.forward.clear();
+        }
+        self.save_session(cx);
+        self.set_notice("Cleared recent folders, searches and tab history".into(), cx);
         cx.notify();
     }
 
