@@ -1,12 +1,51 @@
 # Rusty Files
 
-A fast, native file explorer for Windows 11, written in Rust. No Electron, no webview: the interface is drawn on
-the GPU with [GPUI](https://www.gpui.rs/) (Direct3D 11 and DirectWrite).
+A file explorer for Windows 11, written in Rust. It opens in a few milliseconds from a hotkey, shows the first
+rows of a 100,000-file folder almost at once, and searches a million file names as you type.
 
-![A short tour of Rusty Files: list, menu, search, grid, preview, dual pane, settings and the light theme](docs/images/tour.gif)
+It is a normal native program: the interface is drawn on the GPU with [GPUI](https://www.gpui.rs/)
+(Direct3D 11 and DirectWrite). No Electron, no web view, no telemetry, no admin rights.
 
-> **Status: early.** It is usable day to day on the author's machine, but it is a first implementation. Read
-> [What is not done](#what-is-not-done) before you make it your default file manager.
+![Rusty Files showing a folder in the details list](docs/images/list.png)
+
+<p align="center">
+  <img src="docs/images/demo.gif" width="720" alt="Moving through a folder, opening the icon grid and preview panel, searching, and the right-click menu">
+</p>
+
+| Icon grid | Preview panel |
+|---|---|
+| ![Icon grid with thumbnails](docs/images/grid.png) | ![Preview panel](docs/images/preview.png) |
+| **Search and commands (Ctrl+K)** | **Right-click menu** |
+| ![Command palette](docs/images/palette.png) | ![Right-click menu](docs/images/menu.png) |
+| **Dual pane** | **Settings** |
+| ![Dual pane](docs/images/dual.png) | ![Settings](docs/images/settings.png) |
+| **Light theme** | |
+| ![Light theme](docs/images/light.png) | |
+
+<sub>Real captures of the running app, in a demo folder of made-up files.</sub>
+
+## Download and install
+
+Needs Windows 11 (64-bit).
+
+1. Download `rusty-files-windows-x64.zip` from the
+   [latest release](https://github.com/sayakbiswas13/rusty-files/releases/latest).
+2. Unzip it anywhere.
+3. Double-click **Install.cmd**. It copies the app to your user profile and adds a Start menu shortcut.
+   No administrator rights are needed.
+4. Open **Rusty Files** from the Start menu.
+
+The download is not code-signed, so Windows SmartScreen may warn about an unknown publisher the first time:
+choose **More info**, then **Run anyway**, or build from source below if you would rather not.
+
+To make it your file manager (folders, Win+E and "Show in folder" open Rusty Files instead of Explorer), run
+**Install as default file manager.cmd** from the same folder. **Uninstall.cmd** undoes everything and gives
+folders back to File Explorer. Your settings are kept unless you delete `%APPDATA%\Rusty Files`.
+
+You can also just run `rusty-files.exe` from the unzipped folder without installing.
+
+> **Status: early, pre-release.** It is built and used daily on one PC (Windows 11 build 26300, two monitors).
+> Expect rough edges. See [What is not done](#what-is-not-done).
 
 ## What it does
 
@@ -37,35 +76,6 @@ Measured on one machine with a release build; the method and every number are in
 | Search across 1,000,000 file names | < 50 ms per keystroke | 0.9 ms |
 | Cold start to first frame | < 100 ms | 455 ms (**target missed**) |
 | Scrolling at the display refresh rate | | not measured |
-
-## Screenshots
-
-| | |
-|---|---|
-| ![Details list](docs/images/list.png) Details list | ![Icon grid with thumbnails](docs/images/grid.png) Icon grid with thumbnails |
-| ![Right-click menu](docs/images/menu.png) Right-click menu | ![Command palette](docs/images/palette.png) Command palette (Ctrl+K) |
-| ![Preview panel](docs/images/preview.png) Preview panel | ![Dual pane](docs/images/dual.png) Dual pane |
-| ![Settings](docs/images/settings.png) Settings | ![Light theme](docs/images/light.png) Light theme |
-
-## Install
-
-Needs Windows 11 (64-bit).
-
-1. Download `rusty-files-windows-x64.zip` from the
-   [latest release](https://github.com/sayakbiswas13/rusty-files/releases/latest).
-2. Unzip it anywhere.
-3. Double-click **Install.cmd**. It copies the app to your user profile and adds a Start menu shortcut.
-   No administrator rights are needed.
-4. Open **Rusty Files** from the Start menu.
-
-The download is not code-signed, so Windows SmartScreen may warn about an unknown publisher the first time:
-choose **More info**, then **Run anyway**, or build from source below if you would rather not.
-
-To make it your file manager (folders, Win+E and "Show in folder" open Rusty Files instead of Explorer), run
-**Install as default file manager.cmd** from the same folder. **Uninstall.cmd** undoes everything and gives
-folders back to File Explorer. Your settings are kept unless you delete `%APPDATA%\Rusty Files`.
-
-You can also just run `rusty-files.exe` from the unzipped folder without installing.
 
 ## Build from source
 
