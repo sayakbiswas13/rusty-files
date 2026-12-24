@@ -66,8 +66,38 @@ pub fn compress(sources: &[PathBuf]) -> Result<PathBuf, String> {
 /// The same, as another kind of archive: `ext` is `.zip`, `.7z`, `.tar` or `.tar.gz`
 /// (`tar.exe` picks the format from the name).
 pub fn compress_as(sources: &[PathBuf], ext: &str) -> Result<PathBuf, String> {
+    compress_with(sources, ext, None)
+}
+
+/// A password is something `tar.exe` can take on its command line: no control characters, not empty.
+fn usable_password(password: &str) -> Result<(), String> {
+    if password.is_empty() {
+        return Err("Type a password".into());
+    }
+    if password.chars().any(char::is_control) {
+        return Err("That password has characters that can\u{2019}t be used".into());
+    }
+    Ok(())
+}
+
+/// Whether opening this archive's files needs a password (ZIP only: the others are not checked).
+pub fn needs_password(archive: &Path) -> bool {
+    let zip = archive.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("zip"));
+    zip && crate::zip::read_entries(archive).is_ok_and(|entries| entries.iter().any(|entry| entry.encrypted))
+}
+
+/// Compresses like [`compress_as`]; with a password the ZIP is encrypted with AES-256.
+/// The password is passed to `tar.exe` as an argument, so other programs running as the same
+/// user could see it for the moment the tool runs.
+pub fn compress_with(sources: &[PathBuf], ext: &str, password: Option<&str>) -> Result<PathBuf, String> {
     if ![".zip", ".7z", ".tar", ".tar.gz"].contains(&ext) {
         return Err("That kind of archive cannot be made".into());
+    }
+    if let Some(password) = password {
+        usable_password(password)?;
+        if ext != ".zip" {
+            return Err("Only ZIP archives can have a password".into());
+        }
     }
     let first = sources.first().ok_or("Nothing to compress")?;
     let dir = first.parent().ok_or("That item has no folder")?;
@@ -83,14 +113,15 @@ pub fn compress_as(sources: &[PathBuf], ext: &str) -> Result<PathBuf, String> {
     .unwrap_or_else(|| "Archive".into());
     let dest = unused_path(dir, &stem, ext);
     let mut command = Command::new(system_tool("tar.exe"));
-    command
-        .arg("-a")
-        .arg("-c")
-        .arg("-f")
-        .arg(&dest)
-        .arg("-C")
-        .arg(dir)
-        .arg("--");
+    command.arg("-a").arg("-c").arg("-f").arg(&dest);
+    if let Some(password) = password {
+        command
+            .arg("--options")
+            .arg("zip:encryption=aes256")
+            .arg("--passphrase")
+            .arg(password);
+    }
+    command.arg("-C").arg(dir).arg("--");
     for source in sources {
         let name = source.file_name().ok_or("An item has no name")?;
         // A leading `@` would make tar read the name as another archive to include.
@@ -109,6 +140,15 @@ pub fn compress_as(sources: &[PathBuf], ext: &str) -> Result<PathBuf, String> {
 
 /// Unpacks `archive` into a new folder next to it and returns that folder.
 pub fn extract(archive: &Path) -> Result<PathBuf, String> {
+    extract_with(archive, None)
+}
+
+/// Unpacks like [`extract`], opening a password-protected ZIP with `password`.
+/// A wrong password leaves nothing behind.
+pub fn extract_with(archive: &Path, password: Option<&str>) -> Result<PathBuf, String> {
+    if let Some(password) = password {
+        usable_password(password)?;
+    }
     let dir = archive.parent().ok_or("That archive has no folder")?;
     let mut stem = archive
         .file_stem()
@@ -119,15 +159,25 @@ pub fn extract(archive: &Path) -> Result<PathBuf, String> {
     }
     let dest = unused_path(dir, &stem, "");
     std::fs::create_dir(&dest).map_err(|error| error.to_string())?;
-    run(Command::new(system_tool("tar.exe"))
-        .arg("-x")
-        .arg("-f")
-        .arg(archive)
-        .arg("-C")
-        .arg(&dest))
-    .inspect_err(|_| {
-        // Only removed if nothing was unpacked into it.
-        let _ = std::fs::remove_dir(&dest);
+    let mut command = Command::new(system_tool("tar.exe"));
+    command.arg("-x").arg("-f").arg(archive).arg("-C").arg(&dest);
+    if let Some(password) = password {
+        command.arg("--passphrase").arg(password);
+    }
+    run(&mut command).map_err(|error| {
+        if password.is_some() {
+            // The folder is ours (made above, it did not exist before): a wrong password
+            // leaves only empty files in it.
+            let _ = std::fs::remove_dir_all(&dest);
+            // tar reports only a general failure; with a password given, that is the likely cause.
+            if needs_password(archive) {
+                return "Wrong password".to_string();
+            }
+        } else {
+            // Only removed if nothing was unpacked into it.
+            let _ = std::fs::remove_dir(&dest);
+        }
+        error
     })?;
     Ok(dest)
 }
@@ -238,6 +288,26 @@ mod tests {
             assert_eq!(fs::read(out.join("one.txt")).unwrap(), b"first", "{ext}");
         }
         assert!(compress_as(&[root.join("one.txt")], ".exe").is_err());
+    }
+
+    #[test]
+    fn password_zip_round_trip() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let root = temp.path();
+        fs::write(root.join("secret.txt"), b"hidden").unwrap();
+        let made = compress_with(&[root.join("secret.txt")], ".zip", Some("open sesame")).unwrap();
+        assert!(made.starts_with(root));
+        assert!(needs_password(&made));
+        assert_eq!(extract_with(&made, Some("nope")).unwrap_err(), "Wrong password");
+        // The failed try left no folder behind.
+        assert!(!root.join("secret").exists());
+        let out = extract_with(&made, Some("open sesame")).unwrap();
+        assert!(out.starts_with(root));
+        assert_eq!(fs::read(out.join("secret.txt")).unwrap(), b"hidden");
+        assert!(compress_with(&[root.join("secret.txt")], ".7z", Some("x")).is_err());
+        assert!(compress_with(&[root.join("secret.txt")], ".zip", Some("")).is_err());
+        let plain = compress(&[root.join("secret.txt")]).unwrap();
+        assert!(!needs_password(&plain));
     }
 
     #[test]

@@ -1334,6 +1334,8 @@ impl Workspace {
             tab.state = LoadState::Loading { seen: 0 };
             tab.size_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
             tab.folder_sizes.clear();
+            tab.props_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+            tab.props.clear();
             tab.sizing = false;
             tab.watcher = None;
             tab.changed.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -1516,6 +1518,7 @@ impl Workspace {
         let loading = matches!(tab.state, LoadState::Loading { .. } | LoadState::Streaming { .. });
         if !loading {
             self.settle(cx);
+            self.load_props(tab_id, cx);
         }
         cx.notify();
     }
@@ -2295,7 +2298,7 @@ impl Render for Workspace {
                     .when(self.preview_open || self.panel_closing[1], |el| {
                         el.child(crate::ui::reveal_width(
                             ("preview-slide", self.panel_seq[1]),
-                            self.render_preview_panel(&t).into_any_element(),
+                            self.render_preview_panel(&t, cx).into_any_element(),
                             theme::PREVIEW_WIDTH + theme::S2,
                             self.preview_open,
                             self.panel_seq[1] > 0,

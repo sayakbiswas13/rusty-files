@@ -168,6 +168,10 @@ impl Workspace {
         self.icon_size = saved.icon_size;
         self.show_extensions = saved.show_extensions;
         self.cols_wanted = saved.columns_shown;
+        // Folders already listed get the columns that are read from the files.
+        for id in self.tabs.iter().map(|tab| tab.id).collect::<Vec<_>>() {
+            self.load_props(id, cx);
+        }
         self.single_click = saved.single_click;
         self.compact = saved.compact;
         self.col_widths = std::array::from_fn(|ix| match saved.columns[ix] {
@@ -228,6 +232,10 @@ impl Workspace {
         self.icon_size = shared.icon_size;
         self.show_extensions = shared.show_extensions;
         self.cols_wanted = shared.columns_shown;
+        // Folders already listed get the columns that are read from the files.
+        for id in self.tabs.iter().map(|tab| tab.id).collect::<Vec<_>>() {
+            self.load_props(id, cx);
+        }
         self.single_click = shared.single_click;
         self.compact = shared.compact;
         self.col_widths = std::array::from_fn(|ix| match shared.columns[ix] {

@@ -127,10 +127,26 @@ pub const COL_MAX: Pixels = px(420.);
 pub const COL_GRIP: Pixels = px(7.);
 /// The details list's columns after the name, in order.
 pub const COLS: usize = bolt_core::settings::COLUMNS;
-pub const COL_DEFAULTS: [Pixels; COLS] = [COL_MODIFIED, COL_KIND, COL_SIZE, COL_MODIFIED, COL_ATTRS];
-pub const COL_LABELS: [&str; COLS] = ["Date modified", "Type", "Size", "Date created", "Attributes"];
+pub const COL_DEFAULTS: [Pixels; COLS] = [
+    COL_MODIFIED,
+    COL_KIND,
+    COL_SIZE,
+    COL_MODIFIED,
+    COL_ATTRS,
+    COL_DIMENSIONS,
+    COL_AUTHORS,
+];
+pub const COL_LABELS: [&str; COLS] = [
+    "Date modified",
+    "Type",
+    "Size",
+    "Date created",
+    "Attributes",
+    "Dimensions",
+    "Authors",
+];
 /// Shown unless the user turns them off.
-pub const COL_WANTED: [bool; COLS] = [true, true, true, false, false];
+pub const COL_WANTED: [bool; COLS] = [true, true, true, false, false, false, false];
 /// Folder suggestions under the path bar.
 pub const PATH_SUGGEST_SHOWN: usize = 8;
 pub const PATH_SUGGEST_SCANNED: usize = 50_000;
@@ -628,3 +644,19 @@ pub const HISTORY_KEPT: usize = 50;
 pub const CONTENT_MAX_DOCUMENT_BYTES: u64 = 32 * 1024 * 1024;
 /// Content search: how much of a document's text is looked at.
 pub const CONTENT_DOCUMENT_CHARS: usize = 400_000;
+
+pub const COL_DIMENSIONS: Pixels = px(120.);
+pub const COL_AUTHORS: Pixels = px(160.);
+/// The first of the columns whose text is read from each file in the background.
+pub const COL_FIRST_READ: usize = 5;
+/// File types that can have dimensions or authors; the rest are never opened for those columns.
+pub const PROPS_TYPES: [&str; 26] = [
+    "jpg", "jpeg", "png", "gif", "bmp", "tif", "tiff", "webp", "heic", "mp4", "mov", "mkv", "avi", "wmv", "webm",
+    "mp3", "m4a", "flac", "wma", "docx", "xlsx", "pptx", "doc", "xls", "ppt", "pdf",
+];
+/// At most this many files per folder are read for those columns.
+pub const PROPS_MAX: usize = 20_000;
+/// How often read values are handed to the list.
+pub const PROPS_BATCH: Duration = Duration::from_millis(150);
+/// Media that plays with a picture; other media gets the small player.
+pub const VIDEO_TYPES: [&str; 9] = ["mp4", "mkv", "mov", "avi", "wmv", "webm", "m4v", "mpg", "mpeg"];

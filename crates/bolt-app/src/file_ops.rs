@@ -35,6 +35,16 @@ pub enum Dialog {
     },
     /// Asks for a wildcard and selects the names that fit.
     SelectPattern,
+    /// A protected archive: the box takes its password.
+    ArchivePassword {
+        archive: PathBuf,
+        error: Option<&'static str>,
+    },
+    /// The password for a new encrypted ZIP of these items.
+    NewPassword {
+        sources: Vec<PathBuf>,
+        error: Option<&'static str>,
+    },
     /// One of a file's own details, typed into the box.
     Detail {
         path: PathBuf,
@@ -78,6 +88,17 @@ pub enum OpMsg {
         path: PathBuf,
         field: bolt_core::details::Field,
         value: String,
+    },
+    /// This archive needs a password (`wrong`: the one tried did not open it).
+    AskPassword {
+        archive: PathBuf,
+        wrong: bool,
+    },
+    /// Dimensions and authors read for the columns that show them.
+    Props {
+        tab_id: u64,
+        token: Arc<std::sync::atomic::AtomicBool>,
+        items: Vec<(Vec<u16>, (String, String))>,
     },
     /// Computers or shared folders found on the network.
     Network {
@@ -397,6 +418,24 @@ impl Workspace {
         match msg {
             OpMsg::Notice(text) => self.set_notice(text, cx),
             OpMsg::Go(path) => self.navigate(path, window, cx),
+            OpMsg::AskPassword { archive, wrong } => {
+                // One question at a time: a second protected archive waits for the next Extract.
+                if self.dialog.is_none() {
+                    self.name_input.update(cx, |input, cx| input.set_value("", window, cx));
+                    let error = wrong.then_some("Wrong password");
+                    self.open_dialog(Dialog::ArchivePassword { archive, error }, window, cx);
+                }
+            }
+            OpMsg::Props { tab_id, token, items } => {
+                if let Some(tab) = self
+                    .tabs
+                    .iter_mut()
+                    .find(|t| t.id == tab_id && Arc::ptr_eq(&t.props_cancel, &token))
+                {
+                    tab.props.extend(items);
+                    cx.notify();
+                }
+            }
             OpMsg::Detail { path, field, value } => {
                 self.name_input
                     .update(cx, |input, cx| input.set_value(value, window, cx));
@@ -749,6 +788,75 @@ impl Workspace {
     }
 
     /// Packs the selection into a new ZIP beside it.
+    /// Plays a video or audio file in the player window.
+    pub(crate) fn play_media(&mut self, path: PathBuf) {
+        let video = path
+            .extension()
+            .is_some_and(|ext| theme::VIDEO_TYPES.contains(&ext.to_string_lossy().to_ascii_lowercase().as_str()));
+        let tx = self.ops_tx.clone();
+        bolt_core::player::play(path, self.hwnd, video, move |error| {
+            let _ = tx.send_blocking(OpMsg::Notice(error));
+        });
+    }
+
+    /// Reads dimensions and authors for the files of a tab, when a column that shows them is on.
+    /// Only file types that can have them are opened, never cloud placeholders, and each file once.
+    pub(crate) fn load_props(&mut self, tab_id: u64, cx: &mut Context<Self>) {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        if !self.cols_wanted[theme::COL_FIRST_READ..].iter().any(|wanted| *wanted) {
+            return;
+        }
+        let tx = self.ops_tx.clone();
+        let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id == tab_id) else {
+            return;
+        };
+        if tab.zip.is_some() || tab.is_page() {
+            return;
+        }
+        let work: Vec<(Vec<u16>, PathBuf)> = (0..tab.listing.len())
+            .filter(|&i| {
+                let entry = tab.listing.entry(i);
+                let ext = String::from_utf16_lossy(tab.listing.ext(i)).to_ascii_lowercase();
+                !entry.is_dir()
+                    && !entry.is_cloud_placeholder()
+                    && theme::PROPS_TYPES.contains(&ext.as_str())
+                    && !tab.props.contains_key(tab.listing.name(i))
+            })
+            .take(theme::PROPS_MAX)
+            .map(|i| (tab.listing.name(i).to_vec(), tab.entry_path(i as u32)))
+            .collect();
+        if work.is_empty() {
+            return;
+        }
+        tab.props_cancel.store(true, Ordering::Relaxed);
+        tab.props_cancel = Arc::new(AtomicBool::new(false));
+        let cancel = tab.props_cancel.clone();
+        let _ = std::thread::Builder::new().name("file-props".into()).spawn(move || {
+            let mut batch = Vec::new();
+            let mut sent = std::time::Instant::now();
+            for (name, path) in work {
+                if cancel.load(Ordering::Relaxed) {
+                    return;
+                }
+                batch.push((name, bolt_core::details::extras(&path)));
+                if sent.elapsed() >= theme::PROPS_BATCH {
+                    sent = std::time::Instant::now();
+                    let items = std::mem::take(&mut batch);
+                    let token = cancel.clone();
+                    if tx.send_blocking(OpMsg::Props { tab_id, token, items }).is_err() {
+                        return;
+                    }
+                }
+            }
+            let _ = tx.send_blocking(OpMsg::Props {
+                tab_id,
+                token: cancel,
+                items: batch,
+            });
+        });
+        cx.notify();
+    }
+
     /// Saves one of a file's details on a background thread and says how it went.
     pub(crate) fn write_detail(
         &mut self,
@@ -844,6 +952,10 @@ impl Workspace {
         cx.background_executor()
             .spawn(async move {
                 for archive in archives {
+                    if bolt_core::archive::needs_password(&archive) {
+                        let _ = tx.send_blocking(OpMsg::AskPassword { archive, wrong: false });
+                        continue;
+                    }
                     let text = match bolt_core::archive::extract(&archive) {
                         Ok(folder) => {
                             format!(
@@ -956,6 +1068,9 @@ impl Workspace {
             dialog,
             Dialog::ConfirmPermanentDelete { .. } | Dialog::ConfirmBin { .. }
         );
+        let secret = matches!(dialog, Dialog::ArchivePassword { .. } | Dialog::NewPassword { .. });
+        self.name_input
+            .update(cx, |input, cx| input.set_masked(secret, window, cx));
         self.dialog = Some(dialog);
         if wants_name {
             self.name_input.update(cx, |input, cx| {
@@ -1052,6 +1167,47 @@ impl Workspace {
                         clear_clipboard_after_move: false,
                     })
                 });
+            }
+            Dialog::ArchivePassword { archive, .. } => {
+                self.name_input.update(cx, |input, cx| input.set_value("", window, cx));
+                self.set_notice("Extracting\u{2026}".into(), cx);
+                let tx = self.ops_tx.clone();
+                cx.background_executor()
+                    .spawn(async move {
+                        let msg = match bolt_core::archive::extract_with(&archive, Some(&typed)) {
+                            Ok(folder) => OpMsg::Notice(format!(
+                                "Extracted to {}",
+                                folder.file_name().unwrap_or_default().to_string_lossy()
+                            )),
+                            Err(error) if error == "Wrong password" || error == "Type a password" => {
+                                OpMsg::AskPassword { archive, wrong: true }
+                            }
+                            Err(error) => OpMsg::Notice(format!("Couldn\u{2019}t extract: {error}")),
+                        };
+                        let _ = tx.send(msg).await;
+                    })
+                    .detach();
+            }
+            Dialog::NewPassword { sources, .. } => {
+                self.name_input.update(cx, |input, cx| input.set_value("", window, cx));
+                if typed.is_empty() {
+                    let error = Some("Type a password");
+                    return self.open_dialog(Dialog::NewPassword { sources, error }, window, cx);
+                }
+                self.set_notice("Compressing\u{2026}".into(), cx);
+                let tx = self.ops_tx.clone();
+                cx.background_executor()
+                    .spawn(async move {
+                        let text = match bolt_core::archive::compress_with(&sources, ".zip", Some(&typed)) {
+                            Ok(made) => format!(
+                                "Made {} (password-protected)",
+                                made.file_name().unwrap_or_default().to_string_lossy()
+                            ),
+                            Err(error) => format!("Couldn\u{2019}t compress: {error}"),
+                        };
+                        let _ = tx.send(OpMsg::Notice(text)).await;
+                    })
+                    .detach();
             }
             Dialog::Detail { path, field } => {
                 self.write_detail(cx, move || bolt_core::details::write(&path, field, &typed));
@@ -1340,6 +1496,13 @@ impl Workspace {
                 ];
                 if single {
                     items.push(item(I::OPEN, "Open", "Enter", C::Open));
+                    let media = single
+                        && !folder
+                        && bolt_core::rich::kind_of(&String::from_utf16_lossy(tab.listing.ext(entry as usize)))
+                            == Some(bolt_core::rich::Kind::Media);
+                    if media && tab.zip.is_none() {
+                        items.push(item(I::PLAY, "Play", "", C::Play));
+                    }
                 }
                 if folder {
                     items.push(item(I::PLUS, "Open in new tab", "", C::OpenInNewTab));
@@ -1592,6 +1755,7 @@ impl Workspace {
                     let row = item(I::ZIP, label, "", C::CompressAs(ext));
                     rows.push(if ix == 0 { row.divider() } else { row });
                 }
+                rows.push(item(I::LOCK, "ZIP with password\u{2026}", "", C::CompressPassword).divider());
                 if let Some(menu) = &mut self.menu {
                     let previous = std::mem::replace(&mut menu.items, rows);
                     menu.root.get_or_insert(previous);
@@ -1740,6 +1904,18 @@ impl Workspace {
             C::Duplicate => self.duplicate_selected(),
             C::Compress => self.compress_selected(".zip", cx),
             C::CompressAs(ext) => self.compress_selected(ext, cx),
+            C::CompressPassword => {
+                let sources = self.selected_paths();
+                if !sources.is_empty() && !self.zip_blocks() {
+                    self.name_input.update(cx, |input, cx| input.set_value("", window, cx));
+                    self.open_dialog(Dialog::NewPassword { sources, error: None }, window, cx);
+                }
+            }
+            C::Play => {
+                if let Some(path) = self.selected_paths().into_iter().next() {
+                    self.play_media(path);
+                }
+            }
             C::Verb(verb) => {
                 if let Some(path) = self.selected_paths().into_iter().next() {
                     self.run_verb_on(path, verb);
@@ -1785,6 +1961,10 @@ impl Workspace {
                 if let Some(wanted) = self.cols_wanted.get_mut(ix) {
                     *wanted = !*wanted;
                     self.save_settings(cx);
+                    let ids: Vec<u64> = self.tabs.iter().map(|tab| tab.id).collect();
+                    for id in ids {
+                        self.load_props(id, cx);
+                    }
                 }
             }
             C::SortBy(key) => self.sort_by(key, cx),

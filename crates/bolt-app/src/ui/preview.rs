@@ -342,7 +342,7 @@ impl Workspace {
     }
 
     /// The panel on the right of the file list.
-    pub(crate) fn render_preview_panel(&self, t: &Theme) -> impl IntoElement {
+    pub(crate) fn render_preview_panel(&self, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let panel = div()
             .id("preview")
             .w(theme::PREVIEW_WIDTH)
@@ -383,7 +383,30 @@ impl Workspace {
                         .line_clamp(3)
                         .child(subject.name.clone()),
                 )
-                .child(self.preview_details(&subject, t)),
+                .child(self.preview_details(&subject, t))
+                .when(subject.rich == Some(bolt_core::rich::Kind::Media), |panel| {
+                    let (path, hover, pressed) = (subject.path.clone(), t.hover, t.pressed);
+                    panel.child(
+                        div()
+                            .id("preview-play")
+                            .flex()
+                            .items_center()
+                            .gap(theme::S2)
+                            .h(theme::ROW_HEIGHT)
+                            .px(theme::S4)
+                            .rounded(theme::RADIUS)
+                            .border(theme::BORDER)
+                            .border_color(t.border_strong)
+                            .cursor_pointer()
+                            .role(Role::Button)
+                            .aria_label("Play")
+                            .hover(move |s| s.bg(hover))
+                            .active(move |s| s.bg(pressed))
+                            .on_click(cx.listener(move |this, _, _, _| this.play_media(path.clone())))
+                            .child(super::icon(icons::PLAY, t.text))
+                            .child("Play"),
+                    )
+                }),
             None => panel.child(super::state_message(
                 icons::FILE,
                 "Nothing selected",

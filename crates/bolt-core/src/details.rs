@@ -105,6 +105,39 @@ pub fn rating(path: &Path) -> Result<u8, String> {
     })
 }
 
+/// What the Dimensions and Authors columns show for a file: `("1920 \u{00D7} 1080", "A. Writer")`.
+/// Either may be empty. Pictures and videos have dimensions; documents and music have authors.
+pub fn extras(path: &Path) -> (String, String) {
+    const IMAGE: GUID = GUID::from_u128(0x6444048f_4c8b_11d1_8b70_080036b11a03);
+    const VIDEO: GUID = GUID::from_u128(0x64440491_4c8b_11d1_8b70_080036b11a03);
+    const AUTHOR: PROPERTYKEY = PROPERTYKEY { fmtid: SUMMARY, pid: 4 };
+    with_store(path, GPS_DEFAULT, |store| {
+        let number = |fmtid: GUID, pid: u32| {
+            // SAFETY: a plain read on a live store; the value frees itself when dropped.
+            unsafe {
+                store
+                    .GetValue(&PROPERTYKEY { fmtid, pid })
+                    .map(|value| PropVariantToUInt32WithDefault(&value, 0))
+                    .unwrap_or(0)
+            }
+        };
+        let size = match (number(IMAGE, 3), number(IMAGE, 4)) {
+            (0, _) | (_, 0) => (number(VIDEO, 3), number(VIDEO, 4)),
+            found => found,
+        };
+        let dimensions = match size {
+            (0, _) | (_, 0) => String::new(),
+            (width, height) => format!("{width} \u{00D7} {height}"),
+        };
+        // SAFETY: as above.
+        let author = unsafe { store.GetValue(&AUTHOR) }
+            .map(|value| value.to_string())
+            .unwrap_or_default();
+        Ok((dimensions, author))
+    })
+    .unwrap_or_default()
+}
+
 /// Sets one detail; empty text removes it. Tags are split at semicolons and commas.
 pub fn write(path: &Path, field: Field, text: &str) -> Result<(), String> {
     let text = text.trim();

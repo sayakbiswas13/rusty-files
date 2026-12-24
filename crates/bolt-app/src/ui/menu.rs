@@ -50,6 +50,10 @@ pub enum MenuCmd {
     Compress,
     Extract,
     CompressMenu,
+    /// Ask for a password, then make an encrypted ZIP.
+    CompressPassword,
+    /// Play the selected video or audio file in the player window.
+    Play,
     /// Title, tags, comment and rating of the selected file.
     DetailsMenu,
     EditDetail(bolt_core::details::Field),

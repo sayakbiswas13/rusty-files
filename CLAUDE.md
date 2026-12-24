@@ -304,6 +304,16 @@ not done or not verified. Things worth knowing before changing code:
   `IFilter`. `LoadIFilter` fails for Windows' PDF filter, so `stream_filter` creates it and loads from a stream.
 - Back/forward history is saved with the session (`tab-history.txt`, `theme::HISTORY_KEPT` per tab) and applied in
   `apply_saved` from `Workspace::pending_history`. Redo is `file_ops::Redo` (moves/renames, or copies into one folder).
+- Player: `bolt_core::player` (MFPlay in its own Win32 window and thread, one at a time; `Workspace::play_media`).
+  `RUSTY_FILES_PLAYER_MUTED` silences it: **set it in any test that plays media**.
+- Archive passwords: `archive::compress_with` / `extract_with` pass `--passphrase` to `tar.exe` (visible to the
+  user's other processes while it runs); `needs_password` reads the ZIP directory's encryption flag. The password
+  boxes are `Dialog::ArchivePassword` / `NewPassword`; `open_dialog` masks the shared input for them.
+- Columns 5 and 6 (`theme::COL_FIRST_READ`..) are read per file by `Workspace::load_props` (`details::extras`,
+  only `theme::PROPS_TYPES`), into `Tab::props`; it runs when a listing finishes and when settings arrive.
+- Copies show Windows' own progress window (`OpUi::System`): pause and the speed graph come with it.
+- Tests: look at a menu's screenshot before clicking in it. A blind click once hit "Copy path" and put a path on
+  the user's clipboard.
 - `BOLT_TEST_POSTED_POINTER=1` keeps posted (fake) pointer moves from being discarded as stale; tests only.
 
 ## Working rules

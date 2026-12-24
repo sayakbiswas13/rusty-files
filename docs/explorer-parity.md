@@ -54,7 +54,7 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | List, Tiles, Content views | Yes | folder menu > View, the palette, Ctrl+Shift+5/7/8 (shortcuts not pressed in tests). Seen on screen with keyboard moves and box selection. List fills rows left to right, not columns top to bottom as Explorer does |
 | Sort by name / date / type / size, ascending / descending | Yes | click a header |
 | Group by | Yes | Name, Date modified, Type, Size; details list only; remembered per folder |
-| Choose columns / more columns (author, dimensions…) | Partial | right-click the list header: Date modified, Type, Size, Date created, Attributes (seen on screen); sort by date created (header click not tried in a test). No columns that need reading each file (author, dimensions) |
+| Choose columns / more columns (author, dimensions…) | Partial | right-click the list header: Date modified, Type, Size, Date created, Attributes, Dimensions, Authors. Dimensions (pictures, video) and Authors (documents, music, photos) are read from each file in the background, never from cloud placeholders (seen on screen). No sorting by those two; no other property columns |
 | Resize columns, auto-size (Ctrl+Plus) | Yes | drag a column's left edge; double-click it to fit the contents; Ctrl+Plus in the details list (or Fit all columns in the palette) fits every column. Widths are estimated from text length over the first 5,000 rows; saved |
 | Show / hide hidden items | Yes | Ctrl+H |
 | Show / hide file name extensions | Yes | Settings; not checked on screen |
@@ -95,9 +95,9 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | Create shortcut | Yes | item menu: a .lnk beside the item, never replacing a file. Seen: made in a temp folder |
 | Drag and drop inside the app, Ctrl to copy | Yes | not checked on screen |
 | Drag out to / in from other apps | Partial | in: yes; out: not checked |
-| Progress window with pause, cancel, speed | Partial | progress and cancel; no pause or speed graph |
+| Progress window with pause, cancel, speed | Yes | copies and moves run through `IFileOperation` with Windows' own progress window, which has pause, cancel and the speed graph. Seen by its title during a 10 GB copy in a temp folder; its pause button was not pressed in a test |
 | Conflict dialog (replace / skip / keep both) | Yes | Windows' own dialog |
-| Compress to ZIP / 7z / TAR, Extract all | Partial | ZIP, 7z, TAR, TAR.GZ out (7z made on screen; all four round-trip in tests); ZIP, TAR, GZ, 7z in, always into a new folder; no password |
+| Compress to ZIP / 7z / TAR, Extract all | Yes | ZIP, 7z, TAR, TAR.GZ out; ZIP, TAR, GZ, 7z in, always into a new folder. Compress to > ZIP with password makes an AES-256 ZIP; extracting a protected ZIP asks for the password (both seen on screen, wrong password included). Files inside a protected ZIP cannot be opened while browsing it: extract it first |
 | Browse inside a ZIP like a folder | Yes | a .zip opens like a folder (read-only): browse, open a file (a copy is unpacked to the temp folder), Extract the selection or everything into a new folder beside it. Seen on screen. No copy, drag-out or editing inside; other archive types still only extract |
 | Properties (Alt+Enter) | Yes | |
 | Share, Send to | Partial | through "More options" |
@@ -136,7 +136,7 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | Explorer feature | Rusty Files | Notes |
 |---|---|---|
 | Image and text preview | Yes | |
-| PDF, Office, video, audio preview | Partial | PDF: first page drawn by Windows' own reader. Word, PowerPoint, Excel, OpenDocument: text only. Video and audio: the system's frame or cover, length and frame size; no playback. Old .doc/.xls/.ppt: icon only |
+| PDF, Office, video, audio preview | Partial | PDF: first page drawn by Windows' own reader. Word, PowerPoint, Excel, OpenDocument: text only. Video and audio: the system's frame or cover, length and frame size, and Play (preview panel button or item menu), which opens a small player window using Windows' Media Foundation: Space or click pauses, Left/Right seek, Esc closes (a WMV seen playing; the keys were not pressed in a test; formats without a Windows decoder do not play). Not played inside the panel itself. Old .doc/.xls/.ppt: icon only |
 | Edit details (tags, title, rating) | Partial | item menu > Edit details: title, tags, comment, star rating, written into the file by Windows' property system (JPEG, TIFF, MP3, MP4, modern Office files…). Tags seen on screen on a test JPEG; other types and fields only through the same code path. Not shown in the preview panel |
 | Thumbnails for pictures | Yes | videos and PDFs: no |
 

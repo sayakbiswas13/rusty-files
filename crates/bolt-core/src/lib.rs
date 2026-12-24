@@ -15,6 +15,7 @@ pub mod ops;
 pub mod path;
 pub mod pins;
 pub mod places;
+pub mod player;
 pub mod preview;
 pub mod recycle;
 pub mod rich;

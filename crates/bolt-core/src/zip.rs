@@ -26,6 +26,8 @@ pub struct ZipEntry {
     pub size: u64,
     pub dos_date: u16,
     pub dos_time: u16,
+    /// Its contents need a password.
+    pub encrypted: bool,
 }
 
 /// If `path` leads into a ZIP file, the archive and the place inside it (`/` separated, no
@@ -150,7 +152,6 @@ pub fn parse_directory(directory: &[u8]) -> Vec<ZipEntry> {
             size = zip64_size(extra).unwrap_or(size);
         }
         // Bit 11 marks UTF-8; older archives use a DOS code page, shown as best it can be.
-        let _ = flags;
         let path = String::from_utf8_lossy(name).replace('\\', "/");
         if is_safe(&path) {
             entries.push(ZipEntry {
@@ -158,6 +159,7 @@ pub fn parse_directory(directory: &[u8]) -> Vec<ZipEntry> {
                 size,
                 dos_date,
                 dos_time,
+                encrypted: flags & 1 != 0,
             });
         }
         at = next;

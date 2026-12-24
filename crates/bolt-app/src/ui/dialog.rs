@@ -81,6 +81,24 @@ impl Workspace {
                 false,
                 None,
             ),
+            Dialog::ArchivePassword { archive, error } => (
+                format!(
+                    "Password for {}",
+                    archive.file_name().unwrap_or_default().to_string_lossy()
+                )
+                .into(),
+                "This archive is protected. It is extracted into a new folder next to it.".into(),
+                "Extract",
+                false,
+                *error,
+            ),
+            Dialog::NewPassword { error, .. } => (
+                "ZIP with password".into(),
+                "Encrypted with AES-256: open it with Rusty Files, 7-Zip or WinRAR. A forgotten password can\u{2019}t be recovered.".into(),
+                "Compress",
+                false,
+                *error,
+            ),
             Dialog::SelectPattern => (
                 "Select by name".into(),
                 "Use * for any text and ? for one character, like *.png or report-??.".into(),

@@ -134,6 +134,9 @@ pub struct Tab {
     pub folder_sizes: std::collections::HashMap<Vec<u16>, bolt_core::size::FolderSize>,
     /// Stops the size calculation when the tab moves on.
     pub size_cancel: Arc<std::sync::atomic::AtomicBool>,
+    /// Dimensions and authors read from the files, by name, for the columns that show them.
+    pub props: std::collections::HashMap<Vec<u16>, (String, String)>,
+    pub props_cancel: Arc<std::sync::atomic::AtomicBool>,
     pub sizing: bool,
     /// Columns in the grid as last laid out (1 in the list).
     pub grid_cols: usize,
@@ -197,6 +200,8 @@ impl Tab {
             miller_task: None,
             folder_sizes: Default::default(),
             size_cancel: Default::default(),
+            props: Default::default(),
+            props_cancel: Default::default(),
             sizing: false,
             grid_cols: 1,
             filter: String::new(),

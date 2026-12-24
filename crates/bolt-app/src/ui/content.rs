@@ -317,8 +317,18 @@ impl Workspace {
             Some(SortKey::Size),
             Some(SortKey::Created),
             None,
+            None,
+            None,
         ];
-        let ids = ["col-modified", "col-kind", "col-size", "col-created", "col-attrs"];
+        let ids = [
+            "col-modified",
+            "col-kind",
+            "col-size",
+            "col-created",
+            "col-attrs",
+            "col-dimensions",
+            "col-authors",
+        ];
         for ix in (0..theme::COLS).filter(|ix| shown[*ix]) {
             let label = cell(ids[ix], theme::COL_LABELS[ix], keys[ix], cx)
                 .w(widths[ix] - theme::COL_GRIP)
@@ -357,7 +367,7 @@ impl Workspace {
         let wanted = self.cols_wanted;
         let mut shown = [false; theme::COLS];
         let mut used = px(0.);
-        for ix in [2, 0, 1, 3, 4] {
+        for ix in [2, 0, 1, 3, 4, 5, 6] {
             if wanted[ix] && used + self.col_widths[ix] <= room {
                 used += self.col_widths[ix];
                 shown[ix] = true;
@@ -924,7 +934,20 @@ impl Workspace {
                                             .px(theme::S2)
                                             .truncate()
                                             .text_color(secondary)
-                                            .child(column_text(ix, &entry, listing.ext(entry_ix as usize)))
+                                            .child(if ix >= theme::COL_FIRST_READ {
+                                                let read = tab.props.get(listing.name(entry_ix as usize));
+                                                read.map(|(dimensions, authors)| {
+                                                    if ix == theme::COL_FIRST_READ {
+                                                        dimensions
+                                                    } else {
+                                                        authors
+                                                    }
+                                                    .clone()
+                                                })
+                                                .unwrap_or_default()
+                                            } else {
+                                                column_text(ix, &entry, listing.ext(entry_ix as usize))
+                                            })
                                     }))
                                     .when(!details && entry.is_dir(), |el| {
                                         el.child(icon(icons::CHEVRON_RIGHT, t.text_disabled).flex_none())
