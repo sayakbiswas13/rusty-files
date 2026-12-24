@@ -76,6 +76,23 @@ pub fn kind_label(is_dir: bool, is_link: bool, ext: &[u16]) -> String {
     format!("{e} file")
 }
 
+/// The attribute letters Explorer shows: Read-only, Hidden, System, Archive, Link, Offline (cloud only).
+pub fn attributes_label(attrs: u32) -> String {
+    use crate::listing::*;
+    [
+        (ATTR_READONLY, 'R'),
+        (ATTR_HIDDEN, 'H'),
+        (ATTR_SYSTEM, 'S'),
+        (ATTR_ARCHIVE, 'A'),
+        (ATTR_REPARSE_POINT, 'L'),
+        (ATTR_OFFLINE | ATTR_RECALL_ON_DATA_ACCESS | ATTR_RECALL_ON_OPEN, 'O'),
+    ]
+    .into_iter()
+    .filter(|(bit, _)| attrs & bit != 0)
+    .map(|(_, letter)| letter)
+    .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

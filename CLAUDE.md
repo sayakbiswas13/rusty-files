@@ -225,7 +225,7 @@ not done or not verified. Things worth knowing before changing code:
 - Group by: `SortSpec::group`; `OrderView::build` then puts heading rows into `order` as `GROUP_ROW + n`
   (`OrderView::groups`). `Tab::entry_at` returns `None` for a heading, so go through it, never index `view.order`.
   Headings exist only in the details list: build views with `Tab::sort_spec()`, not `tab.sort`.
-- Column widths: `Workspace::col_widths` (Date, Type, Size), dragged by the grips in the list header, saved in settings.
+- Column widths: `Workspace::col_widths` (one per column), dragged by the grips in the list header, saved in settings.
 - Path bar suggestions: `ui/path_suggest.rs`. Tab is an action (`CompletePath`, context `PathBar`) because a key
   binding wins over a key-down listener.
 - The test harness's coordinates are a few pixels off from the screenshot; small targets need a sweep of presses.
@@ -285,6 +285,10 @@ not done or not verified. Things worth knowing before changing code:
   `load_dir` uses it when `zip::split` finds a `.zip` file in the tab's path; `Tab::zip` is then set
   (`ListMsg::InArchive`). Inside, everything that changes files is refused by `Workspace::zip_blocks`, the menu is
   `open_zip_menu`, and files open from a copy unpacked under `%TEMP%\Rusty Files` (never cleaned up yet).
+- List columns after the name are indexed 0..`theme::COLS` (Date modified, Type, Size, Date created, Attributes;
+  labels in `theme::COL_LABELS`); their text comes from `content.rs::column_text`. `Entry::created` is filled by
+  `Listing::stamp_created` after a push (0 inside archives). To add a column: `settings::COLUMNS`, the theme
+  tables, `column_text`, and the header's `keys`/`ids`.
 - `BOLT_TEST_POSTED_POINTER=1` keeps posted (fake) pointer moves from being discarded as stale; tests only.
 
 ## Working rules

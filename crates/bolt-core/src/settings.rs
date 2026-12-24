@@ -3,6 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
+/// How many columns the details list has besides the name.
+pub const COLUMNS: usize = 5;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub show_hidden: bool,
@@ -18,10 +21,11 @@ pub struct Settings {
     pub icon_size: u32,
     /// Show `.txt` and the like after file names.
     pub show_extensions: bool,
-    /// Widths of the Date, Type and Size columns in pixels; 0 means the default.
-    pub columns: [u32; 3],
+    /// Widths of the list's columns (Date modified, Type, Size, Date created, Attributes) in pixels;
+    /// 0 means the default.
+    pub columns: [u32; COLUMNS],
     /// Whether the Date, Type and Size columns are wanted at all.
-    pub columns_shown: [bool; 3],
+    pub columns_shown: [bool; COLUMNS],
     /// One click opens an item, as on the web.
     pub single_click: bool,
     /// Shorter list rows.
@@ -50,8 +54,8 @@ impl Default for Settings {
             theme: "system".into(),
             icon_size: 100,
             show_extensions: true,
-            columns: [0; 3],
-            columns_shown: [true; 3],
+            columns: [0; COLUMNS],
+            columns_shown: [true, true, true, false, false],
             single_click: false,
             compact: false,
             start_home: true,
@@ -133,15 +137,14 @@ pub fn load(file: &Path) -> Settings {
             "full_path_title" => settings.full_path_title = on,
             "check_boxes" => settings.check_boxes = on,
             "columns_shown" => {
-                let shown: Vec<bool> = value.split(',').map(|v| v.trim() == "true").collect();
-                if let Ok(shown) = <[bool; 3]>::try_from(shown) {
-                    settings.columns_shown = shown;
+                // Files saved before a column existed simply have fewer values.
+                for (slot, shown) in settings.columns_shown.iter_mut().zip(value.split(',')) {
+                    *slot = shown.trim() == "true";
                 }
             }
             "columns" => {
-                let widths: Vec<u32> = value.split(',').filter_map(|w| w.trim().parse().ok()).collect();
-                if let Ok(widths) = <[u32; 3]>::try_from(widths) {
-                    settings.columns = widths.map(|w| w.min(600));
+                for (slot, width) in settings.columns.iter_mut().zip(value.split(',')) {
+                    *slot = width.trim().parse::<u32>().unwrap_or(0).min(600);
                 }
             }
             "icon_size" => {
@@ -149,7 +152,14 @@ pub fn load(file: &Path) -> Settings {
                     settings.icon_size = size.clamp(50, 300);
                 }
             }
-            "view" if matches!(value.trim(), "list" | "grid" | "columns") => settings.view = value.trim().into(),
+            "view"
+                if matches!(
+                    value.trim(),
+                    "list" | "grid" | "columns" | "compact" | "tiles" | "content"
+                ) =>
+            {
+                settings.view = value.trim().into()
+            }
             "theme" if !value.trim().is_empty() && value.trim().chars().all(|c| c.is_ascii_lowercase()) => {
                 settings.theme = value.trim().into()
             }
@@ -161,7 +171,7 @@ pub fn load(file: &Path) -> Settings {
 
 pub fn save(file: &Path, s: &Settings) -> std::io::Result<()> {
     let text = format!(
-        "show_hidden={}\nrestore_tabs={}\nsidebar_open={}\npreview_open={}\nview={}\ntheme={}\nicon_size={}\nshow_extensions={}\ncolumns={},{},{}\ncolumns_shown={},{},{}\nsingle_click={}\ncompact={}\nstart_home={}\nnew_tab_home={}\ntray_on_close={}\nstatus_bar={}\nfull_path_title={}\ncheck_boxes={}\n",
+        "show_hidden={}\nrestore_tabs={}\nsidebar_open={}\npreview_open={}\nview={}\ntheme={}\nicon_size={}\nshow_extensions={}\ncolumns={}\ncolumns_shown={}\nsingle_click={}\ncompact={}\nstart_home={}\nnew_tab_home={}\ntray_on_close={}\nstatus_bar={}\nfull_path_title={}\ncheck_boxes={}\n",
         s.show_hidden,
         s.restore_tabs,
         s.sidebar_open,
@@ -170,12 +180,8 @@ pub fn save(file: &Path, s: &Settings) -> std::io::Result<()> {
         s.theme,
         s.icon_size,
         s.show_extensions,
-        s.columns[0],
-        s.columns[1],
-        s.columns[2],
-        s.columns_shown[0],
-        s.columns_shown[1],
-        s.columns_shown[2],
+        s.columns.map(|w| w.to_string()).join(","),
+        s.columns_shown.map(|on| on.to_string()).join(","),
         s.single_click,
         s.compact,
         s.start_home,
@@ -234,8 +240,8 @@ mod tests {
             theme: "oled".into(),
             icon_size: 180,
             show_extensions: false,
-            columns: [200, 0, 90],
-            columns_shown: [true, false, true],
+            columns: [200, 0, 90, 0, 70],
+            columns_shown: [true, false, true, true, false],
             single_click: true,
             compact: true,
             start_home: false,

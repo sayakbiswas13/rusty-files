@@ -9,6 +9,7 @@ pub enum SortKey {
     Size,
     Modified,
     Kind,
+    Created,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -103,6 +104,7 @@ pub fn sorted_order(listing: &Listing, spec: SortSpec) -> Vec<u32> {
             SortKey::Name => by_name(),
             SortKey::Size => ex.size.cmp(&ey.size),
             SortKey::Modified => ex.modified.cmp(&ey.modified),
+            SortKey::Created => ex.created.cmp(&ey.created),
             SortKey::Kind => natural_cmp(listing.ext(x as usize), listing.ext(y as usize)),
         };
         let primary = if spec.descending { primary.reverse() } else { primary };
@@ -175,7 +177,12 @@ fn group_of(listing: &Listing, i: usize, key: SortKey, now: i64) -> (u32, String
             s if s < GB => (5, "Large (128 MB \u{2013} 1 GB)".into()),
             _ => (6, "Huge (over 1 GB)".into()),
         },
-        SortKey::Modified => match now - entry.modified {
+        SortKey::Modified | SortKey::Created => match now
+            - if key == SortKey::Created {
+                entry.created
+            } else {
+                entry.modified
+            } {
             age if age < DAY => (0, "Last 24 hours".into()),
             age if age < 7 * DAY => (1, "Last 7 days".into()),
             age if age < 30 * DAY => (2, "Last 30 days".into()),

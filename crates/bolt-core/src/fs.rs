@@ -174,6 +174,7 @@ pub fn list_dir(
                     0
                 };
                 listing.push(name, info.EndOfFile.max(0) as u64, info.LastWriteTime, attrs, tag);
+                listing.stamp_created(info.CreationTime);
             }
             if info.NextEntryOffset == 0 {
                 break;

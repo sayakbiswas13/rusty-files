@@ -7,6 +7,7 @@ pub const ATTR_READONLY: u32 = 0x1;
 pub const ATTR_HIDDEN: u32 = 0x2;
 pub const ATTR_SYSTEM: u32 = 0x4;
 pub const ATTR_DIRECTORY: u32 = 0x10;
+pub const ATTR_ARCHIVE: u32 = 0x20;
 pub const ATTR_OFFLINE: u32 = 0x1000;
 pub const ATTR_REPARSE_POINT: u32 = 0x400;
 pub const ATTR_RECALL_ON_OPEN: u32 = 0x4_0000;
@@ -21,6 +22,8 @@ pub struct Entry {
     pub size: u64,
     /// Last write time as a Windows FILETIME (100 ns ticks since 1601, UTC).
     pub modified: i64,
+    /// Creation time as a FILETIME; 0 when it is not known (items inside an archive).
+    pub created: i64,
     pub name_off: u32,
     pub attrs: u32,
     /// Reparse tag, or 0 when the entry is not a reparse point.
@@ -31,7 +34,7 @@ pub struct Entry {
     pub ext_off: u16,
 }
 
-const _: () = assert!(std::mem::size_of::<Entry>() == 32);
+const _: () = assert!(std::mem::size_of::<Entry>() == 40);
 
 impl Entry {
     #[inline]
@@ -95,12 +98,20 @@ impl Listing {
         self.entries.push(Entry {
             size,
             modified,
+            created: 0,
             name_off,
             attrs,
             reparse_tag,
             name_len: name.len() as u16,
             ext_off: ext_off as u16,
         });
+    }
+
+    /// Sets the creation time of the entry pushed last.
+    pub fn stamp_created(&mut self, created: i64) {
+        if let Some(entry) = self.entries.last_mut() {
+            entry.created = created;
+        }
     }
 
     #[inline]

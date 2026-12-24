@@ -320,12 +320,12 @@ pub struct Workspace {
     pub(crate) icon_size: u32,
     pub(crate) show_extensions: bool,
     /// Widths of the Date, Type and Size columns, and the column being dragged: (which, pointer x at start, width at start).
-    pub(crate) col_widths: [Pixels; 3],
+    pub(crate) col_widths: [Pixels; theme::COLS],
     pub(crate) col_drag: Option<(usize, Pixels, Pixels)>,
     /// Stops the search inside files that is running, if any.
     pub(crate) content_cancel: Arc<std::sync::atomic::AtomicBool>,
     /// Which of the Date, Type and Size columns the user wants; a narrow pane may still drop some.
-    pub(crate) cols_wanted: [bool; 3],
+    pub(crate) cols_wanted: [bool; theme::COLS],
     /// One click opens an item.
     pub(crate) single_click: bool,
     /// Not the resident window: it closes for real, keeps no session and owns no tray icon or hotkey.
@@ -807,7 +807,7 @@ impl Workspace {
             col_widths: theme::COL_DEFAULTS,
             col_drag: None,
             content_cancel: Arc::default(),
-            cols_wanted: [true; 3],
+            cols_wanted: theme::COL_WANTED,
             single_click: false,
             secondary,
             compact: false,
@@ -1503,7 +1503,7 @@ impl Workspace {
             // Size and date are most useful largest/newest first.
             SortSpec {
                 key,
-                descending: matches!(key, SortKey::Size | SortKey::Modified),
+                descending: matches!(key, SortKey::Size | SortKey::Modified | SortKey::Created),
                 ..tab.sort
             }
         };

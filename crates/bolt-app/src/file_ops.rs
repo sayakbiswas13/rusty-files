@@ -1406,6 +1406,7 @@ impl Workspace {
                     for (key, label) in [
                         (SortKey::Name, "Name"),
                         (SortKey::Modified, "Date modified"),
+                        (SortKey::Created, "Date created"),
                         (SortKey::Kind, "Type"),
                         (SortKey::Size, "Size"),
                     ] {
@@ -1728,7 +1729,7 @@ impl Workspace {
         use crate::icons as I;
         use crate::ui::menu::{MenuCmd as C, MenuState, item};
         let tick = |on: bool| if on { "\u{2713}" } else { "" };
-        let items = ["Date modified", "Type", "Size"]
+        let items = theme::COL_LABELS
             .into_iter()
             .enumerate()
             .map(|(ix, label)| item(I::VIEW_COLUMNS, label, tick(self.cols_wanted[ix]), C::ToggleColumn(ix)))

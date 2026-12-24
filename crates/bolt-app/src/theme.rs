@@ -125,7 +125,12 @@ pub const HOME_RECENT_SHOWN: usize = 12;
 pub const COL_MIN: Pixels = px(56.);
 pub const COL_MAX: Pixels = px(420.);
 pub const COL_GRIP: Pixels = px(7.);
-pub const COL_DEFAULTS: [Pixels; 3] = [COL_MODIFIED, COL_KIND, COL_SIZE];
+/// The details list's columns after the name, in order.
+pub const COLS: usize = bolt_core::settings::COLUMNS;
+pub const COL_DEFAULTS: [Pixels; COLS] = [COL_MODIFIED, COL_KIND, COL_SIZE, COL_MODIFIED, COL_ATTRS];
+pub const COL_LABELS: [&str; COLS] = ["Date modified", "Type", "Size", "Date created", "Attributes"];
+/// Shown unless the user turns them off.
+pub const COL_WANTED: [bool; COLS] = [true, true, true, false, false];
 /// Folder suggestions under the path bar.
 pub const PATH_SUGGEST_SHOWN: usize = 8;
 pub const PATH_SUGGEST_SCANNED: usize = 50_000;
@@ -175,6 +180,7 @@ pub const FOCUS_RING: Pixels = px(2.);
 pub const COL_MODIFIED: Pixels = px(156.);
 pub const COL_KIND: Pixels = px(112.);
 pub const COL_SIZE: Pixels = px(88.);
+pub const COL_ATTRS: Pixels = px(96.);
 /// Width the toolbar needs for everything except the path segments
 /// (buttons, filter box, margins), used to decide when to shorten the path.
 pub const PATH_BAR_RESERVED: Pixels = px(480.);

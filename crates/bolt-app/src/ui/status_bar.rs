@@ -55,11 +55,14 @@ impl Workspace {
                     SortKey::Size => "size",
                     SortKey::Modified => "date modified",
                     SortKey::Kind => "type",
+                    SortKey::Created => "date created",
                 };
                 match tab.sort_spec().group {
                     Some(SortKey::Name) => format!("Sorted by {key} \u{00B7} grouped by name").into(),
                     Some(SortKey::Size) => format!("Sorted by {key} \u{00B7} grouped by size").into(),
-                    Some(SortKey::Modified) => format!("Sorted by {key} \u{00B7} grouped by date").into(),
+                    Some(SortKey::Modified | SortKey::Created) => {
+                        format!("Sorted by {key} \u{00B7} grouped by date").into()
+                    }
                     Some(SortKey::Kind) => format!("Sorted by {key} \u{00B7} grouped by type").into(),
                     None => format!("Sorted by {key}").into(),
                 }

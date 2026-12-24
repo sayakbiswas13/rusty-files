@@ -205,17 +205,10 @@ impl Workspace {
             .filter_map(|row| tab.entry_at(row))
             .map(|entry_ix| {
                 let entry = listing.entry(entry_ix as usize);
-                match ix {
-                    0 => bolt_core::format::local_datetime(entry.modified).chars().count(),
-                    1 => bolt_core::format::kind_label(entry.is_dir(), entry.is_link(), listing.ext(entry_ix as usize))
-                        .chars()
-                        .count(),
-                    _ if entry.is_dir() => 0,
-                    _ => human_size(entry.size).chars().count(),
-                }
+                column_text(ix, entry, listing.ext(entry_ix as usize)).chars().count()
             })
             .max();
-        let label = ["Date modified", "Type", "Size"][ix].chars().count();
+        let label = theme::COL_LABELS[ix].chars().count();
         self.col_widths[ix] = match longest {
             // Room for the text, the cell's padding on both sides and the sort arrow in the heading.
             Some(longest) => (theme::COL_FIT_CHAR * longest.max(label + 2) as f32 + theme::S2 * 2. + theme::COL_GRIP)
@@ -228,8 +221,8 @@ impl Workspace {
         let sort = self.tabs[tab_ix].sort;
         let shown = self.tabs[tab_ix].cols_shown;
         let (hover, pressed) = (t.hover, t.pressed);
-        let cell = |id: &'static str, label: &'static str, key: SortKey, cx: &mut Context<Self>| {
-            let active = sort.key == key;
+        let cell = |id: &'static str, label: &'static str, key: Option<SortKey>, cx: &mut Context<Self>| {
+            let active = key == Some(sort.key);
             div()
                 .id(id)
                 .h_full()
@@ -243,7 +236,11 @@ impl Workspace {
                 .text_color(if active { t.text } else { t.text_secondary })
                 .hover(move |s| s.bg(hover))
                 .active(move |s| s.bg(pressed))
-                .on_click(cx.listener(move |this, _, _, cx| this.sort_by(key, cx)))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(key) = key {
+                        this.sort_by(key, cx);
+                    }
+                }))
                 .child(label)
                 .when(active, |el| {
                     el.child(icon(
@@ -287,7 +284,7 @@ impl Workspace {
                 )
                 .on_click(|_, _, cx| cx.stop_propagation())
         };
-        div()
+        let mut header = div()
             .flex()
             .flex_none()
             .items_center()
@@ -309,35 +306,32 @@ impl Workspace {
             )
             // Name header lines up with row text, past the icon and its gap.
             .child(
-                cell("col-name", "Name", SortKey::Name, cx)
+                cell("col-name", "Name", Some(SortKey::Name), cx)
                     .flex_1()
                     .min_w_0()
                     .pl(theme::ICON + theme::S2),
-            )
-            .when(shown[0], |el| {
-                el.child(grip(0, cx)).child(
-                    cell("col-modified", "Date modified", SortKey::Modified, cx)
-                        .w(widths[0] - theme::COL_GRIP)
-                        .flex_none()
-                        .pl(label_inset),
-                )
-            })
-            .when(shown[1], |el| {
-                el.child(grip(1, cx)).child(
-                    cell("col-kind", "Type", SortKey::Kind, cx)
-                        .w(widths[1] - theme::COL_GRIP)
-                        .flex_none()
-                        .pl(label_inset),
-                )
-            })
-            .when(shown[2], |el| {
-                el.child(grip(2, cx)).child(
-                    cell("col-size", "Size", SortKey::Size, cx)
-                        .w(widths[2] - theme::COL_GRIP)
-                        .flex_none()
-                        .justify_end(),
-                )
-            })
+            );
+        let keys = [
+            Some(SortKey::Modified),
+            Some(SortKey::Kind),
+            Some(SortKey::Size),
+            Some(SortKey::Created),
+            None,
+        ];
+        let ids = ["col-modified", "col-kind", "col-size", "col-created", "col-attrs"];
+        for ix in (0..theme::COLS).filter(|ix| shown[*ix]) {
+            let label = cell(ids[ix], theme::COL_LABELS[ix], keys[ix], cx)
+                .w(widths[ix] - theme::COL_GRIP)
+                .flex_none();
+            // Size is a number: it sits at the right of its column.
+            let label = if ix == 2 {
+                label.justify_end()
+            } else {
+                label.pl(label_inset)
+            };
+            header = header.child(grip(ix, cx)).child(label);
+        }
+        header
     }
 
     /// Works out how many tiles fit across the content panel.
@@ -358,16 +352,20 @@ impl Workspace {
         self.tabs[tab_ix].grid_cols = cols;
         // Columns give way to the name when the pane is narrow: Type first, then Date, then Size.
         let room = width - theme::LIST_GUTTER - (theme::S4 + theme::BORDER) * 2. - theme::COL_NAME_MIN;
-        let [date, kind, size] = self.col_widths;
-        // Only the wanted columns take room.
+        // Only the wanted columns take room. They are let in by importance: Size, Date modified,
+        // Type, then the optional ones.
         let wanted = self.cols_wanted;
-        let need = |on: bool, width: Pixels| if on { width } else { px(0.) };
-        let (date, kind, size) = (need(wanted[0], date), need(wanted[1], kind), need(wanted[2], size));
-        self.tabs[tab_ix].cols_shown = [
-            wanted[0] && room >= date + size,
-            wanted[1] && room >= date + kind + size,
-            wanted[2] && room >= size,
-        ];
+        let mut shown = [false; theme::COLS];
+        let mut used = px(0.);
+        for ix in [2, 0, 1, 3, 4] {
+            if wanted[ix] && used + self.col_widths[ix] <= room {
+                used += self.col_widths[ix];
+                shown[ix] = true;
+            } else if wanted[ix] {
+                break;
+            }
+        }
+        self.tabs[tab_ix].cols_shown = shown;
     }
 
     fn render_grid(&self, tab_ix: usize, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -915,6 +913,15 @@ impl Workspace {
                                                 }
                                             })
                                     }))
+                                    .children((3..theme::COLS).filter(|ix| details && shown[*ix]).map(|ix| {
+                                        div()
+                                            .w(widths[ix])
+                                            .flex_none()
+                                            .px(theme::S2)
+                                            .truncate()
+                                            .text_color(secondary)
+                                            .child(column_text(ix, &entry, listing.ext(entry_ix as usize)))
+                                    }))
                                     .when(!details && entry.is_dir(), |el| {
                                         el.child(icon(icons::CHEVRON_RIGHT, t.text_disabled).flex_none())
                                     }),
@@ -1114,5 +1121,18 @@ impl Workspace {
                     }
                 }))
         })
+    }
+}
+
+/// What a column of the details list shows for an entry, as text (folder sizes aside).
+fn column_text(ix: usize, entry: &bolt_core::Entry, ext: &[u16]) -> String {
+    match ix {
+        0 => local_datetime(entry.modified),
+        1 => kind_label(entry.is_dir(), entry.is_link(), ext),
+        2 if entry.is_dir() => String::new(),
+        2 => human_size(entry.size),
+        3 if entry.created == 0 => String::new(),
+        3 => local_datetime(entry.created),
+        _ => bolt_core::format::attributes_label(entry.attrs),
     }
 }

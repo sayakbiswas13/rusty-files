@@ -54,7 +54,7 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | List, Tiles, Content views | Yes | folder menu > View, the palette, Ctrl+Shift+5/7/8 (shortcuts not pressed in tests). Seen on screen with keyboard moves and box selection. List fills rows left to right, not columns top to bottom as Explorer does |
 | Sort by name / date / type / size, ascending / descending | Yes | click a header |
 | Group by | Yes | Name, Date modified, Type, Size; details list only; remembered per folder |
-| Choose columns / more columns (author, dimensions…) | Partial | right-click the list header to show or hide Date, Type, Size; no extra columns |
+| Choose columns / more columns (author, dimensions…) | Partial | right-click the list header: Date modified, Type, Size, Date created, Attributes (seen on screen); sort by date created (header click not tried in a test). No columns that need reading each file (author, dimensions) |
 | Resize columns, auto-size (Ctrl+Plus) | Yes | drag a column's left edge; double-click it to fit the contents; Ctrl+Plus in the details list (or Fit all columns in the palette) fits every column. Widths are estimated from text length over the first 5,000 rows; saved |
 | Show / hide hidden items | Yes | Ctrl+H |
 | Show / hide file name extensions | Yes | Settings; not checked on screen |

@@ -30,6 +30,7 @@ fn sort_name(key: SortKey) -> &'static str {
         SortKey::Size => "size",
         SortKey::Modified => "modified",
         SortKey::Kind => "kind",
+        SortKey::Created => "created",
     }
 }
 
@@ -50,6 +51,7 @@ fn parse_view(line: &str) -> Option<(PathBuf, (ViewMode, SortSpec))> {
         "size" => SortKey::Size,
         "modified" => SortKey::Modified,
         "kind" => SortKey::Kind,
+        "created" => SortKey::Created,
         _ => return None,
     };
     // The direction, then optionally a colon and what the folder is grouped by.
@@ -60,6 +62,7 @@ fn parse_view(line: &str) -> Option<(PathBuf, (ViewMode, SortSpec))> {
         Some("size") => Some(SortKey::Size),
         Some("modified") => Some(SortKey::Modified),
         Some("kind") => Some(SortKey::Kind),
+        Some("created") => Some(SortKey::Created),
         _ => None,
     };
     let path = PathBuf::from(parts.next()?);

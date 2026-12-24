@@ -123,7 +123,7 @@ pub struct Tab {
     /// The row under the pointer, for the highlight that glides between rows.
     pub hover: HoverGlide,
     /// Which of the Date, Type and Size columns fit beside the name at the pane's width.
-    pub cols_shown: [bool; 3],
+    pub cols_shown: [bool; crate::theme::COLS],
     /// Column view: the ancestor folders shown, the paths they were loaded for, and the load in flight.
     pub miller: Vec<crate::ui::columns::MillerColumn>,
     pub miller_paths: Vec<PathBuf>,
@@ -189,7 +189,7 @@ impl Tab {
             arrived: std::time::Instant::now(),
             load_started: std::time::Instant::now(),
             hover: HoverGlide::default(),
-            cols_shown: [true; 3],
+            cols_shown: crate::theme::COL_WANTED,
             miller: Vec::new(),
             miller_paths: Vec::new(),
             miller_task: None,
