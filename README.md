@@ -1,3 +1,24 @@
+<p align="center">
+  <img src="docs/images/banner.png" alt="Rusty Files: the fast, native file explorer for Windows 11">
+</p>
+
+<p align="center">
+  <a href="https://github.com/sayakbiswas13/rusty-files/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/sayakbiswas13/rusty-files?style=for-the-badge&color=3B82F6&label=release"></a>
+  <a href="https://github.com/sayakbiswas13/rusty-files/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/sayakbiswas13/rusty-files/total?style=for-the-badge&color=3B82F6"></a>
+  <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11-3B82F6?style=for-the-badge">
+  <img alt="Written in Rust" src="https://img.shields.io/badge/Rust-1.100-3B82F6?style=for-the-badge&logo=rust&logoColor=white">
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-3B82F6?style=for-the-badge"></a>
+</p>
+
+<p align="center">
+  <a href="#download-and-install"><b>Download</b></a> ·
+  <a href="#what-it-does"><b>Features</b></a> ·
+  <a href="#speed"><b>Speed</b></a> ·
+  <a href="#screenshots"><b>Screenshots</b></a> ·
+  <a href="#build-from-source"><b>Build</b></a> ·
+  <a href="CONTRIBUTING.md"><b>Contribute</b></a>
+</p>
+
 # Rusty Files
 
 A file explorer for Windows 11, written in Rust. It opens in a few milliseconds from a hotkey, shows the first
@@ -6,23 +27,9 @@ rows of a 100,000-file folder almost at once, and searches a million file names 
 It is a normal native program: the interface is drawn on the GPU with [GPUI](https://www.gpui.rs/)
 (Direct3D 11 and DirectWrite). No Electron, no web view, no telemetry, no admin rights.
 
-![Rusty Files showing a folder in the details list](docs/images/list.png)
-
 <p align="center">
-  <img src="docs/images/demo.gif" width="720" alt="Moving through a folder, opening the icon grid and preview panel, searching, and the right-click menu">
+  <img src="docs/images/demo.gif" width="820" alt="Moving through a folder, opening the icon grid and preview panel, searching, and the right-click menu">
 </p>
-
-| Icon grid | Preview panel |
-|---|---|
-| ![Icon grid with thumbnails](docs/images/grid.png) | ![Preview panel](docs/images/preview.png) |
-| **Search and commands (Ctrl+K)** | **Right-click menu** |
-| ![Command palette](docs/images/palette.png) | ![Right-click menu](docs/images/menu.png) |
-| **Dual pane** | **Settings** |
-| ![Dual pane](docs/images/dual.png) | ![Settings](docs/images/settings.png) |
-| **Light theme** | |
-| ![Light theme](docs/images/light.png) | |
-
-<sub>Real captures of the running app, in a demo folder of made-up files.</sub>
 
 ## Download and install
 
@@ -49,6 +56,8 @@ You can also just run `rusty-files.exe` from the unzipped folder without install
 
 ## What it does
 
+![Six highlights: tabs and dual pane, search as you type, safe by default, four views, preview, keyboard first](docs/images/features.png)
+
 - **Tabs, several windows, dual pane.** Drag a tab to reorder it or pull it out into its own window.
 - **Four views:** details list, icon grid with thumbnails, Miller columns, and a Home page with drives and free space.
 - **Command palette (Ctrl+K):** jump to folders, search file names across the drive, run actions. Filters such as
@@ -67,6 +76,8 @@ The feature-by-feature comparison with Windows File Explorer is in [docs/explore
 
 ## Speed
 
+![3.1 ms to reopen from the hotkey, 4.1 ms to the first rows of a 100,000-file folder, 0.9 ms to search 1,000,000 names](docs/images/speed.png)
+
 Measured on one machine with a release build; the method and every number are in [docs/perf.md](docs/perf.md).
 
 | Goal | Target | Measured (median) |
@@ -76,6 +87,20 @@ Measured on one machine with a release build; the method and every number are in
 | Search across 1,000,000 file names | < 50 ms per keystroke | 0.9 ms |
 | Cold start to first frame | < 100 ms | 455 ms (**target missed**) |
 | Scrolling at the display refresh rate | | not measured |
+
+## Screenshots
+
+| Details list | Icon grid |
+|---|---|
+| ![Details list](docs/images/list.png) | ![Icon grid with thumbnails](docs/images/grid.png) |
+| **Preview panel** | **Search and commands (Ctrl+K)** |
+| ![Preview panel](docs/images/preview.png) | ![Command palette](docs/images/palette.png) |
+| **Right-click menu** | **Dual pane** |
+| ![Right-click menu](docs/images/menu.png) | ![Dual pane](docs/images/dual.png) |
+| **Settings** | **Light theme** |
+| ![Settings](docs/images/settings.png) | ![Light theme](docs/images/light.png) |
+
+<sub>Real captures of the running app, in a demo folder of made-up files.</sub>
 
 ## Build from source
 
