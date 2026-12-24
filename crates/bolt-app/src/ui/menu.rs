@@ -49,6 +49,8 @@ pub enum MenuCmd {
     Duplicate,
     Compress,
     Extract,
+    /// Inside an archive: unpack the selection, or (true) everything shown.
+    ZipExtract(bool),
     Checksum,
     OpenWith,
     CreateShortcut,

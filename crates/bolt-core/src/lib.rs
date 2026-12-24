@@ -23,6 +23,7 @@ pub mod shortcut;
 pub mod size;
 pub mod sort;
 pub mod watch;
+pub mod zip;
 
 pub use fs::{CancelToken, ListError, ListOptions, list_dir};
 pub use listing::{Entry, Listing};

@@ -264,6 +264,8 @@ pub enum ListMsg {
     },
     Progress(usize),
     Failed(ListError),
+    /// The path leads into a ZIP file: the archive and the place inside it.
+    InArchive(PathBuf, String),
 }
 
 pub struct Workspace {
@@ -460,6 +462,29 @@ fn load_dir(
     on_change: Option<Box<dyn Fn() + Send>>,
     keep: Option<Keep>,
 ) {
+    // Inside a ZIP file: its table of contents stands in for the folder. Nothing to watch.
+    if let Some((archive, inner)) = bolt_core::zip::split(&path) {
+        let mut listing = Listing::new();
+        let listed = bolt_core::zip::list(&archive, &inner, &mut listing);
+        let _ = tx.send_blocking(ListMsg::InArchive(archive, inner));
+        match listed {
+            Ok(()) if !cancel.is_cancelled() => {
+                let listing = Arc::new(listing);
+                let view = Arc::new(OrderView::build(&listing, sort, &filter));
+                let _ = tx.send_blocking(ListMsg::Rows {
+                    listing,
+                    view,
+                    done: true,
+                    kept: None,
+                });
+            }
+            Ok(()) => {}
+            Err(message) => {
+                let _ = tx.send_blocking(ListMsg::Failed(ListError::Other { code: 0, message }));
+            }
+        }
+        return;
+    }
     // Arm the watcher before reading, so no change can fall between the two.
     if let Some(on_change) = on_change
         && let Ok(watcher) = bolt_core::watch::Watcher::new(&path, on_change)
@@ -1376,6 +1401,10 @@ impl Workspace {
                 tab.watcher = Some(watcher);
                 return;
             }
+            ListMsg::InArchive(archive, inner) => {
+                tab.zip = Some((archive, inner));
+                return;
+            }
             ListMsg::Rows {
                 listing,
                 view,
@@ -1711,7 +1740,15 @@ impl Workspace {
             return;
         };
         let path = tab.entry_path(entry);
+        let is_zip = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("zip"));
         if tab.listing.entry(entry as usize).is_dir() {
+            self.navigate(path, window, cx);
+        } else if let Some((archive, inner)) = tab.zip.clone() {
+            // A file inside an archive: a copy is unpacked to the temp folder and opened.
+            let name = tab.listing.name_string(entry as usize);
+            self.open_from_zip(archive, inner, name, cx);
+        } else if is_zip {
+            // A ZIP file opens like a folder.
             self.navigate(path, window, cx);
         } else {
             let tx = self.notice_tx.clone();

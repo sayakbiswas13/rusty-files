@@ -146,6 +146,169 @@ impl Workspace {
         tab.selection.iter().map(|entry| tab.entry_path(entry)).collect()
     }
 
+    /// True, with a message, when the active tab is inside an archive: nothing there can be changed.
+    fn zip_blocks(&self) -> bool {
+        let inside = self.tab().zip.is_some() && !self.tab().is_page();
+        if inside {
+            let _ = self.ops_tx.try_send(OpMsg::Notice(
+                "A ZIP file is read-only here. Use Extract to take items out first.".into(),
+            ));
+        }
+        inside
+    }
+
+    /// Unpacks one file from an archive into the temp folder and opens that copy.
+    pub(crate) fn open_from_zip(&mut self, archive: PathBuf, inner: String, name: String, cx: &mut Context<Self>) {
+        let item = if inner.is_empty() {
+            name.clone()
+        } else {
+            format!("{inner}/{name}")
+        };
+        let strip = item.matches('/').count();
+        let tx = self.ops_tx.clone();
+        self.set_notice(format!("Opening {name}\u{2026}"), cx);
+        cx.background_executor()
+            .spawn(async move {
+                let stamp = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or_default();
+                let dest = std::env::temp_dir()
+                    .join("Rusty Files")
+                    .join(format!("zip-{}-{stamp}", std::process::id()));
+                let unpacked = std::fs::create_dir_all(&dest)
+                    .map_err(|error| error.to_string())
+                    .and_then(|_| bolt_core::zip::extract_items(&archive, &[item], strip, &dest));
+                match unpacked {
+                    Ok(()) => {
+                        let label = name.clone();
+                        bolt_core::shell::open_with_default(dest.join(&name), move |error| {
+                            let _ = tx.send_blocking(OpMsg::Notice(format!("Couldn\u{2019}t open {label}: {error}")));
+                        });
+                    }
+                    Err(error) => {
+                        let _ = tx
+                            .send(OpMsg::Notice(format!("Couldn\u{2019}t open {name}: {error}")))
+                            .await;
+                    }
+                }
+            })
+            .detach();
+    }
+
+    /// Inside an archive: unpacks the selection, or everything in the folder shown, into a new
+    /// folder beside the archive.
+    pub(crate) fn extract_from_zip(&mut self, all: bool, cx: &mut Context<Self>) {
+        let tab = self.tab();
+        let Some((archive, inner)) = tab.zip.clone() else {
+            return;
+        };
+        let within = |name: String| {
+            if inner.is_empty() {
+                name
+            } else {
+                format!("{inner}/{name}")
+            }
+        };
+        let items: Vec<String> = if all {
+            Vec::new()
+        } else {
+            tab.selection
+                .iter()
+                .map(|entry| within(tab.listing.name_string(entry as usize)))
+                .collect()
+        };
+        if !all && items.is_empty() {
+            return;
+        }
+        self.set_notice("Extracting\u{2026}".into(), cx);
+        let tx = self.ops_tx.clone();
+        cx.background_executor()
+            .spawn(async move {
+                let unpack = || -> Result<PathBuf, String> {
+                    if all && inner.is_empty() {
+                        return bolt_core::archive::extract(&archive);
+                    }
+                    let dir = archive.parent().ok_or("That archive has no folder")?;
+                    let stem = archive
+                        .file_stem()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| "Extracted".into());
+                    let dest = bolt_core::archive::unused_path(dir, &stem, "");
+                    std::fs::create_dir(&dest).map_err(|error| error.to_string())?;
+                    // Everything lands directly in the new folder, without the folders above it.
+                    let strip = inner.split('/').filter(|part| !part.is_empty()).count();
+                    let items = if all { vec![inner.clone()] } else { items };
+                    bolt_core::zip::extract_items(&archive, &items, strip, &dest).inspect_err(|_| {
+                        // Only removed if nothing was unpacked into it.
+                        let _ = std::fs::remove_dir(&dest);
+                    })?;
+                    Ok(dest)
+                };
+                let text = match unpack() {
+                    Ok(folder) => format!(
+                        "Extracted to {}",
+                        folder.file_name().unwrap_or_default().to_string_lossy()
+                    ),
+                    Err(error) => format!("Couldn\u{2019}t extract: {error}"),
+                };
+                let _ = tx.send(OpMsg::Notice(text)).await;
+            })
+            .detach();
+    }
+
+    /// The menu inside an archive: only what a read-only place can do.
+    fn open_zip_menu(&mut self, row: Option<usize>, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::icons as I;
+        use crate::ui::menu::{MenuCmd as C, MenuState, item};
+        let tab = self.tab_mut();
+        let (title, items) = match row.and_then(|row| tab.entry_at(row)) {
+            Some(entry) => {
+                if !tab.selection.contains(entry) {
+                    tab.select_only(entry);
+                }
+                let title: SharedString = if tab.selection.count() == 1 {
+                    tab.listing.name_string(entry as usize).into()
+                } else {
+                    format!("{} items", tab.selection.count()).into()
+                };
+                let items = vec![
+                    item(I::OPEN, "Open", "Enter", C::Open),
+                    item(I::UNZIP, "Extract", "", C::ZipExtract(false)),
+                    item(I::COPY, "Copy name", "", C::CopyName).divider(),
+                ];
+                (Some(title), items)
+            }
+            None => {
+                tab.selection.clear();
+                let title = tab
+                    .path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned().into());
+                let items = vec![
+                    item(I::UNZIP, "Extract all", "", C::ZipExtract(true)),
+                    item(I::VIEW_LIST, "View", "", C::ViewMenu).divider(),
+                    item(I::SORT_ASC, "Sort by", "", C::SortMenu),
+                    item(I::SELECT_ALL, "Select all", "Ctrl+A", C::SelectAll).divider(),
+                    item(I::REFRESH, "Refresh", "F5", C::Refresh),
+                ];
+                (title, items)
+            }
+        };
+        self.menu_token += 1;
+        self.menu = Some(MenuState {
+            at,
+            title,
+            items,
+            root: None,
+            active: None,
+            token: self.menu_token,
+            chooser: None,
+        });
+        self.menu_focus.focus(window, cx);
+        cx.notify();
+    }
+
     fn op_ui(&self) -> OpUi {
         match self.hwnd {
             Some(owner) => OpUi::System { owner },
@@ -155,6 +318,9 @@ impl Workspace {
 
     /// Runs `plan` and then its operations on a new shell thread.
     fn start_job(&mut self, plan: impl FnOnce() -> Result<Job, String> + Send + 'static) {
+        if self.zip_blocks() {
+            return;
+        }
         let (tx, ui) = (self.ops_tx.clone(), self.op_ui());
         let spawned = std::thread::Builder::new().name("file-op".into()).spawn(move || {
             let job = match plan() {
@@ -283,6 +449,9 @@ impl Workspace {
 
     /// Delete: to the Recycle Bin. Windows asks first if an item cannot be recycled.
     pub(crate) fn delete_selected(&mut self, cx: &mut Context<Self>) {
+        if self.zip_blocks() {
+            return;
+        }
         let paths = self.selected_paths();
         if !paths.is_empty() {
             self.start_op(
@@ -298,6 +467,9 @@ impl Workspace {
 
     /// Shift+Delete: always asks before destroying anything.
     pub(crate) fn delete_selected_permanently(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.zip_blocks() {
+            return;
+        }
         let paths = self.selected_paths();
         if paths.is_empty() {
             return;
@@ -319,6 +491,9 @@ impl Workspace {
     // ---- Rename and new folder -------------------------------------------
 
     pub(crate) fn rename_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.zip_blocks() {
+            return;
+        }
         if self.tab().selection.count() > 1 {
             // Several items: one name for all, in the order they are shown.
             let tab = self.tab();
@@ -351,6 +526,9 @@ impl Workspace {
     }
 
     pub(crate) fn new_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.zip_blocks() {
+            return;
+        }
         let parent = self.tab().path.clone();
         self.name_input
             .update(cx, |input, cx| input.set_value("New folder", window, cx));
@@ -371,6 +549,9 @@ impl Workspace {
 
     /// Asks for the name of a new empty file, starting from `name`.
     pub(crate) fn new_file_named(&mut self, name: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.zip_blocks() {
+            return;
+        }
         let parent = self.tab().path.clone();
         self.name_input
             .update(cx, |input, cx| input.set_value(name, window, cx));
@@ -420,6 +601,9 @@ impl Workspace {
     }
 
     pub(crate) fn group_into_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.zip_blocks() {
+            return;
+        }
         let paths = self.selected_paths();
         if paths.is_empty() {
             return;
@@ -512,6 +696,9 @@ impl Workspace {
 
     /// Copies of the selected items next to the originals, with new names.
     pub(crate) fn duplicate_selected(&mut self) {
+        if self.zip_blocks() {
+            return;
+        }
         let sources = self.selected_paths();
         if !sources.is_empty() {
             let dest_dir = self.tab().path.clone();
@@ -521,6 +708,9 @@ impl Workspace {
 
     /// Packs the selection into a new ZIP beside it.
     pub(crate) fn compress_selected(&mut self, cx: &mut Context<Self>) {
+        if self.zip_blocks() {
+            return;
+        }
         let sources = self.selected_paths();
         if sources.is_empty() {
             return;
@@ -540,6 +730,9 @@ impl Workspace {
 
     /// Unpacks each selected archive into a new folder beside it.
     pub(crate) fn extract_selected(&mut self, cx: &mut Context<Self>) {
+        if self.zip_blocks() {
+            return;
+        }
         let archives: Vec<PathBuf> = self
             .selected_paths()
             .into_iter()
@@ -570,6 +763,9 @@ impl Workspace {
 
     /// Works out the selected file's SHA-256 and puts it on the clipboard.
     pub(crate) fn checksum_selected(&mut self, cx: &mut Context<Self>) {
+        if self.zip_blocks() {
+            return;
+        }
         let Some(file) = self.selected_paths().into_iter().next() else {
             return;
         };
@@ -804,6 +1000,9 @@ impl Workspace {
     // ---- Clipboard -------------------------------------------------------
 
     pub(crate) fn copy_selected(&mut self, cut: bool, cx: &mut Context<Self>) {
+        if self.zip_blocks() {
+            return;
+        }
         let paths = self.selected_paths();
         if paths.is_empty() {
             return;
@@ -822,6 +1021,9 @@ impl Workspace {
     }
 
     pub(crate) fn paste(&mut self, cx: &mut Context<Self>) {
+        if self.zip_blocks() {
+            return;
+        }
         let dest_dir = self.tab().path.clone();
         self.start_job(move || {
             let (sources, cut) = clipboard::get_files().ok_or("There are no files on the clipboard")?;
@@ -841,6 +1043,9 @@ impl Workspace {
 
     /// Makes a shortcut here to each file or folder on the clipboard. The clipboard is left as it is.
     pub(crate) fn paste_shortcut(&mut self, cx: &mut Context<Self>) {
+        if self.zip_blocks() {
+            return;
+        }
         let dest_dir = self.tab().path.clone();
         let tx = self.ops_tx.clone();
         cx.background_executor()
@@ -865,6 +1070,9 @@ impl Workspace {
 
     /// Makes a shortcut beside each selected item.
     pub(crate) fn create_shortcuts(&mut self, cx: &mut Context<Self>) {
+        if self.zip_blocks() {
+            return;
+        }
         let (sources, dest_dir, tx) = (self.selected_paths(), self.tab().path.clone(), self.ops_tx.clone());
         cx.background_executor()
             .spawn(async move {
@@ -983,6 +1191,9 @@ impl Workspace {
     ) {
         use crate::icons as I;
         use crate::ui::menu::{MenuCmd as C, MenuState, item, note};
+        if self.tab().zip.is_some() && !self.tab().is_page() {
+            return self.open_zip_menu(row, at, window, cx);
+        }
         let pinned_paths: Vec<PathBuf> = self.places.iter().map(|p| p.path.clone()).collect();
         let two_panes = self.pane_tabs().len() == 2;
         let tab = self.tab_mut();
@@ -1304,6 +1515,7 @@ impl Workspace {
             C::Duplicate => self.duplicate_selected(),
             C::Compress => self.compress_selected(cx),
             C::Extract => self.extract_selected(cx),
+            C::ZipExtract(all) => self.extract_from_zip(all, cx),
             C::Checksum => self.checksum_selected(cx),
             C::Terminal => self.open_folder_in(false, cx),
             C::Code => self.open_folder_in(true, cx),

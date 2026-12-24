@@ -98,7 +98,7 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | Progress window with pause, cancel, speed | Partial | progress and cancel; no pause or speed graph |
 | Conflict dialog (replace / skip / keep both) | Yes | Windows' own dialog |
 | Compress to ZIP / 7z / TAR, Extract all | Partial | ZIP out; ZIP, TAR, GZ, 7z in, always into a new folder; no 7z/TAR out, no password |
-| Browse inside a ZIP like a folder | No | |
+| Browse inside a ZIP like a folder | Yes | a .zip opens like a folder (read-only): browse, open a file (a copy is unpacked to the temp folder), Extract the selection or everything into a new folder beside it. Seen on screen. No copy, drag-out or editing inside; other archive types still only extract |
 | Properties (Alt+Enter) | Yes | |
 | Share, Send to | Partial | through "More options" |
 | Pin to Quick access / sidebar | Yes | |

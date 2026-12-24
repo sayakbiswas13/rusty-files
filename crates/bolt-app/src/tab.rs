@@ -100,6 +100,8 @@ pub struct Tab {
     pub home: bool,
     /// Showing the Recycle Bin page instead of the folder.
     pub bin: bool,
+    /// Set while the tab shows the inside of a ZIP file: the archive and the place inside it.
+    pub zip: Option<(PathBuf, String)>,
     pub back: Vec<PathBuf>,
     pub forward: Vec<PathBuf>,
 
@@ -172,6 +174,7 @@ impl Tab {
             title: bolt_core::path::display_name(&path).into(),
             home: false,
             bin: false,
+            zip: None,
             listing_path: path.clone(),
             listing_generation: 0,
             path,
@@ -255,6 +258,7 @@ impl Tab {
         self.title = bolt_core::path::display_name(path).into();
         self.home = false;
         self.bin = false;
+        self.zip = None;
     }
 
     pub fn select_only(&mut self, entry: u32) {

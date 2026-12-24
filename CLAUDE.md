@@ -281,6 +281,10 @@ not done or not verified. Things worth knowing before changing code:
 - Views drawn as cells (`ViewMode::is_cells`: Grid, Compact = Explorer's "List", Tiles, Content) all go through
   `render_grid`/`render_tile_lines`; one item's size is `Workspace::cell_size`, which layout, paging and box
   selection also use. Content is one full-width cell per line.
+- ZIP as a folder: `bolt_core::zip` reads only the central directory (hostile input: every length checked) and
+  `load_dir` uses it when `zip::split` finds a `.zip` file in the tab's path; `Tab::zip` is then set
+  (`ListMsg::InArchive`). Inside, everything that changes files is refused by `Workspace::zip_blocks`, the menu is
+  `open_zip_menu`, and files open from a copy unpacked under `%TEMP%\Rusty Files` (never cleaned up yet).
 - `BOLT_TEST_POSTED_POINTER=1` keeps posted (fake) pointer moves from being discarded as stale; tests only.
 
 ## Working rules
