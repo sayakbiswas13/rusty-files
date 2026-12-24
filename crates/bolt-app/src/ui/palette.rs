@@ -26,6 +26,9 @@ pub enum PaletteAction {
     ViewList,
     ViewGrid,
     ViewColumns,
+    ViewCompact,
+    ViewTiles,
+    ViewContent,
     Refresh,
     PinCurrent,
     FolderSizes,
@@ -33,7 +36,7 @@ pub enum PaletteAction {
     Settings,
 }
 
-const ACTIONS: [(PaletteAction, &str, &str, &str); 14] = [
+const ACTIONS: [(PaletteAction, &str, &str, &str); 17] = [
     (PaletteAction::Settings, icons::SETTINGS, "Settings", "Ctrl+,"),
     (
         PaletteAction::ViewColumns,
@@ -72,7 +75,7 @@ const ACTIONS: [(PaletteAction, &str, &str, &str); 14] = [
     (
         PaletteAction::ViewList,
         icons::VIEW_LIST,
-        "Show as list",
+        "Show as details",
         "Ctrl+Shift+6",
     ),
     (
@@ -80,6 +83,24 @@ const ACTIONS: [(PaletteAction, &str, &str, &str); 14] = [
         icons::VIEW_GRID,
         "Show as icons",
         "Ctrl+Shift+2",
+    ),
+    (
+        PaletteAction::ViewCompact,
+        icons::VIEW_COMPACT,
+        "Show as names only",
+        "Ctrl+Shift+5",
+    ),
+    (
+        PaletteAction::ViewTiles,
+        icons::VIEW_TILES,
+        "Show as tiles",
+        "Ctrl+Shift+7",
+    ),
+    (
+        PaletteAction::ViewContent,
+        icons::VIEW_CONTENT,
+        "Show as content",
+        "Ctrl+Shift+8",
     ),
     (PaletteAction::Refresh, icons::REFRESH, "Refresh", "F5"),
     (
@@ -405,6 +426,9 @@ impl Workspace {
                 PaletteAction::ViewList => self.set_view_mode(ViewMode::List, cx),
                 PaletteAction::ViewGrid => self.set_view_mode(ViewMode::Grid, cx),
                 PaletteAction::ViewColumns => self.set_view_mode(ViewMode::Columns, cx),
+                PaletteAction::ViewCompact => self.set_view_mode(ViewMode::Compact, cx),
+                PaletteAction::ViewTiles => self.set_view_mode(ViewMode::Tiles, cx),
+                PaletteAction::ViewContent => self.set_view_mode(ViewMode::Content, cx),
                 PaletteAction::Refresh => self.refresh(window, cx),
                 PaletteAction::Settings => self.toggle_settings(window, cx),
                 PaletteAction::ToggleDual => self.toggle_dual(window, cx),

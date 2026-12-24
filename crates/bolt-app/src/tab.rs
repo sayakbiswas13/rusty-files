@@ -14,6 +14,12 @@ pub enum ViewMode {
     Grid,
     /// Miller columns: the folders above this one alongside it.
     Columns,
+    /// Names only, small icons, several across.
+    Compact,
+    /// A medium icon with the name, type and size beside it, several across.
+    Tiles,
+    /// One tall row per item: icon, name and type, with date and size at the right.
+    Content,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -152,6 +158,13 @@ pub struct Tab {
     pub sort_task: Option<Task<()>>,
 }
 
+impl ViewMode {
+    /// Laid out as cells in lines (through the grid's code) rather than as rows of the list.
+    pub fn is_cells(self) -> bool {
+        !matches!(self, ViewMode::List | ViewMode::Columns)
+    }
+}
+
 impl Tab {
     pub fn new(id: u64, path: PathBuf) -> Self {
         Self {
@@ -206,7 +219,7 @@ impl Tab {
     pub fn cols(&self) -> usize {
         match self.view_mode {
             ViewMode::List | ViewMode::Columns => 1,
-            ViewMode::Grid => self.grid_cols.max(1),
+            _ => self.grid_cols.max(1),
         }
     }
 

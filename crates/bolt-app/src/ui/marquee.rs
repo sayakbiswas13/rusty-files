@@ -55,7 +55,7 @@ impl Workspace {
         let keep = event.modifiers.control || event.modifiers.shift;
         let start_scroll = self.list_scroll(tab_ix);
         let Some(tab) = self.tabs.get_mut(tab_ix) else { return };
-        if !matches!(tab.view_mode, ViewMode::List | ViewMode::Grid) {
+        if tab.view_mode == ViewMode::Columns {
             return;
         }
         let base = if keep {
@@ -160,12 +160,11 @@ impl Workspace {
         let base = marquee.base.clone();
         let Some(area) = self.list_area(tab_ix) else { return };
         let scroll = self.list_scroll(tab_ix);
-        let icon_size = self.icon_size;
         let row_h = self.row_height();
-        let (tile_w, tile_h) = (
-            theme::tile(theme::TILE_WIDTH, icon_size),
-            theme::tile(theme::TILE_HEIGHT, icon_size),
-        );
+        let Some(mode) = self.tabs.get(tab_ix).map(|tab| tab.view_mode) else {
+            return;
+        };
+        let (tile_w, tile_h) = self.cell_size(mode, area.size.width);
         let Some(tab) = self.tabs.get_mut(tab_ix) else { return };
 
         // Both ends in the list's own coordinates, so scrolling mid-drag keeps the start in place.
@@ -183,7 +182,7 @@ impl Workspace {
         if bottom >= px(0.) && count > 0 {
             let index = |value: Pixels, step: Pixels| (value.max(px(0.)) / step).floor() as usize;
             let rows: Vec<usize> = match tab.view_mode {
-                ViewMode::Grid => {
+                mode if mode.is_cells() => {
                     let cols = tab.cols();
                     let (first_col, last_col) = (
                         index(left - theme::S2, tile_w),

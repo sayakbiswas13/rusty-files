@@ -18,6 +18,9 @@ fn view_name(mode: ViewMode) -> &'static str {
         ViewMode::List => "list",
         ViewMode::Grid => "grid",
         ViewMode::Columns => "columns",
+        ViewMode::Compact => "compact",
+        ViewMode::Tiles => "tiles",
+        ViewMode::Content => "content",
     }
 }
 
@@ -37,6 +40,9 @@ fn parse_view(line: &str) -> Option<(PathBuf, (ViewMode, SortSpec))> {
         "list" => ViewMode::List,
         "grid" => ViewMode::Grid,
         "columns" => ViewMode::Columns,
+        "compact" => ViewMode::Compact,
+        "tiles" => ViewMode::Tiles,
+        "content" => ViewMode::Content,
         _ => return None,
     };
     let key = match parts.next()? {

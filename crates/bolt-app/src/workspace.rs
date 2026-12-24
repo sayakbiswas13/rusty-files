@@ -66,6 +66,9 @@ actions!(
         ViewList,
         ViewGrid,
         ViewColumns,
+        ViewCompact,
+        ViewTiles,
+        ViewContent,
         MenuUp,
         MenuDown,
         MenuConfirm,
@@ -182,6 +185,9 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-6", ViewList, root),
         KeyBinding::new("ctrl-shift-2", ViewGrid, root),
         KeyBinding::new("ctrl-shift-3", ViewColumns, root),
+        KeyBinding::new("ctrl-shift-5", ViewCompact, root),
+        KeyBinding::new("ctrl-shift-7", ViewTiles, root),
+        KeyBinding::new("ctrl-shift-8", ViewContent, root),
         KeyBinding::new("up", MoveUp, list),
         KeyBinding::new("down", MoveDown, list),
         KeyBinding::new("shift-up", ExtendUp, list),
@@ -1595,7 +1601,7 @@ impl Workspace {
     /// Left and right move between tiles in the grid; the list has no sideways step.
     fn move_sideways(&mut self, delta: isize, extend: bool, window: &mut Window, cx: &mut Context<Self>) {
         match self.tab().view_mode {
-            ViewMode::Grid => self.move_cursor_by(delta, extend, cx),
+            mode if mode.is_cells() => self.move_cursor_by(delta, extend, cx),
             // Column view: Left steps out to the column before, Right opens the folder under the cursor.
             ViewMode::Columns if delta < 0 => self.go_up(window, cx),
             ViewMode::Columns => {
@@ -1608,7 +1614,7 @@ impl Workspace {
                     self.open_row(row, window, cx);
                 }
             }
-            ViewMode::List => {}
+            _ => {}
         }
     }
 
@@ -1628,6 +1634,20 @@ impl Workspace {
                 self.rebuild_view(cx);
             }
             cx.notify();
+        }
+    }
+
+    /// Width and height of one item in a view. `full` is the pane's width, which Content rows take whole.
+    pub(crate) fn cell_size(&self, mode: ViewMode, full: Pixels) -> (Pixels, Pixels) {
+        match mode {
+            ViewMode::Grid => (
+                theme::tile(theme::TILE_WIDTH, self.icon_size),
+                theme::tile(theme::TILE_HEIGHT, self.icon_size),
+            ),
+            ViewMode::Compact => (theme::COMPACT_WIDTH, self.row_height()),
+            ViewMode::Tiles => (theme::TILES_WIDTH, theme::TILES_HEIGHT),
+            ViewMode::Content => (full.max(theme::TILES_WIDTH), theme::CONTENT_HEIGHT),
+            ViewMode::List | ViewMode::Columns => (full, self.row_height()),
         }
     }
 
@@ -1680,11 +1700,7 @@ impl Workspace {
     }
 
     fn page_rows(&self, window: &Window) -> isize {
-        let line = if self.tab().view_mode == ViewMode::Grid {
-            theme::tile(theme::TILE_HEIGHT, self.icon_size)
-        } else {
-            self.row_height()
-        };
+        let line = self.cell_size(self.tab().view_mode, px(0.)).1;
         let lines = (window.viewport_size().height - theme::CHROME_HEIGHT) / line;
         (lines.floor() as isize - 1).max(1) * self.line_step()
     }
@@ -2156,6 +2172,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &ViewList, _, cx| this.set_view_mode(ViewMode::List, cx)))
             .on_action(cx.listener(|this, _: &ViewGrid, _, cx| this.set_view_mode(ViewMode::Grid, cx)))
             .on_action(cx.listener(|this, _: &ViewColumns, _, cx| this.set_view_mode(ViewMode::Columns, cx)))
+            .on_action(cx.listener(|this, _: &ViewCompact, _, cx| this.set_view_mode(ViewMode::Compact, cx)))
+            .on_action(cx.listener(|this, _: &ViewTiles, _, cx| this.set_view_mode(ViewMode::Tiles, cx)))
+            .on_action(cx.listener(|this, _: &ViewContent, _, cx| this.set_view_mode(ViewMode::Content, cx)))
             .on_action(cx.listener(|this, _: &Delete, _, cx| this.delete_selected(cx)))
             .on_action(
                 cx.listener(|this, _: &DeletePermanently, window, cx| this.delete_selected_permanently(window, cx)),

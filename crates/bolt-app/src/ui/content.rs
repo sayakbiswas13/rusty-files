@@ -73,7 +73,7 @@ impl Workspace {
                     .into_any_element()
                 }
             }
-            _ if tab.view_mode == ViewMode::Grid => self.render_grid(tab_ix, t, cx).into_any_element(),
+            _ if tab.view_mode.is_cells() => self.render_grid(tab_ix, t, cx).into_any_element(),
             _ => self.render_list(tab_ix, t, cx).into_any_element(),
         };
 
@@ -353,7 +353,8 @@ impl Workspace {
             px(0.)
         };
         let width = (window.viewport_size().width - sidebar - preview) / panes as f32 - theme::S2 - theme::S4;
-        let cols = ((width / theme::tile(theme::TILE_WIDTH, self.icon_size)).floor() as usize).max(1);
+        let cell = self.cell_size(self.tabs[tab_ix].view_mode, width).0;
+        let cols = ((width / cell).floor() as usize).max(1);
         self.tabs[tab_ix].grid_cols = cols;
         // Columns give way to the name when the pane is narrow: Type first, then Date, then Size.
         let room = width - theme::LIST_GUTTER - (theme::S4 + theme::BORDER) * 2. - theme::COL_NAME_MIN;
@@ -418,9 +419,11 @@ impl Workspace {
         let workspace = cx.entity().downgrade();
         let listing = &tab.listing;
         let size = self.icon_size;
+        let mode = tab.view_mode;
+        let (cell_w, cell_h) = self.cell_size(mode, px(0.));
         let mut lines = Vec::with_capacity(range.len());
         for line in range {
-            let mut line_el = div().h(theme::tile(theme::TILE_HEIGHT, size)).px(theme::S2).flex();
+            let mut line_el = div().w_full().h(cell_h).px(theme::S2).flex();
             for row in line * cols..((line + 1) * cols).min(tab.row_count()) {
                 let Some(entry_ix) = tab.entry_at(row) else { continue };
                 let entry = *listing.entry(entry_ix as usize);
@@ -437,9 +440,17 @@ impl Workspace {
                     && !entry.is_cloud_placeholder()
                     && entry.size <= theme::THUMBNAIL_MAX_BYTES
                     && icons::is_picture(ext);
-                let art: AnyElement = if picture {
+                let (thumb, glyph_size) = match mode {
+                    ViewMode::Grid => (
+                        theme::tile(theme::TILE_THUMB, size),
+                        theme::tile(theme::TILE_ICON, size),
+                    ),
+                    ViewMode::Compact => (theme::ICON, theme::ICON),
+                    _ => (theme::CELL_THUMB, theme::CELL_ICON),
+                };
+                let art: AnyElement = if picture && mode != ViewMode::Compact {
                     img(tab.entry_path(entry_ix))
-                        .size(theme::tile(theme::TILE_THUMB, size))
+                        .size(thumb)
                         .rounded(theme::RADIUS_INNER)
                         .object_fit(ObjectFit::Cover)
                         .into_any_element()
@@ -453,52 +464,121 @@ impl Workspace {
                     let color = if entry.is_dir() { t.folder } else { t.text_secondary };
                     Icon::default()
                         .path(glyph)
-                        .size(theme::tile(theme::TILE_ICON, size))
+                        .size(glyph_size)
                         .text_color(color)
                         .into_any_element()
                 };
 
-                let tile = div()
-                    .id(row)
-                    .w(theme::tile(theme::TILE_WIDTH, size))
-                    .h_full()
-                    .p(theme::S1)
-                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                        this.glide_hover(glide::grid(tab_ix), row, *hovered && !selected, cx)
-                    }))
-                    .child(
-                        div()
-                            .size_full()
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .gap(theme::S1)
-                            .pt(theme::S2)
-                            .px(theme::S1)
-                            .overflow_hidden()
-                            .rounded(theme::RADIUS)
-                            .border(theme::BORDER)
-                            .border_color(if is_cursor && !selected { ring } else { t.transparent })
-                            .when(selected, |el| el.bg(soft).hover(move |s| s.bg(soft_hover)))
-                            .child(self.glides.probe(glide::grid(tab_ix), row))
-                            .when(entry.is_hidden(), |el| el.opacity(theme::DIM))
+                let face = div()
+                    .size_full()
+                    .flex()
+                    .overflow_hidden()
+                    .rounded(if mode == ViewMode::Compact {
+                        theme::RADIUS_INNER
+                    } else {
+                        theme::RADIUS
+                    })
+                    .border(theme::BORDER)
+                    .border_color(if is_cursor && !selected { ring } else { t.transparent })
+                    .when(selected, |el| el.bg(soft).hover(move |s| s.bg(soft_hover)))
+                    .child(self.glides.probe(glide::grid(tab_ix), row))
+                    .when(entry.is_hidden(), |el| el.opacity(theme::DIM));
+                // The second line of a tile or content row, and what Content shows at the right.
+                let kind = || kind_label(entry.is_dir(), entry.is_link(), ext);
+                let quiet = |text: String| {
+                    div()
+                        .text_size(theme::TEXT_CAPTION)
+                        .text_color(t.text_secondary)
+                        .truncate()
+                        .child(text)
+                };
+                let face = match mode {
+                    ViewMode::Grid => face
+                        .flex_col()
+                        .items_center()
+                        .gap(theme::S1)
+                        .pt(theme::S2)
+                        .px(theme::S1)
+                        .child(div().h(thumb).flex().flex_none().items_center().child(art))
+                        .child(
+                            div()
+                                .w_full()
+                                .text_size(theme::TEXT_SMALL)
+                                .text_center()
+                                .line_clamp(2)
+                                .child(name.clone()),
+                        ),
+                    ViewMode::Compact => face
+                        .items_center()
+                        .gap(theme::S2)
+                        .px(theme::S2)
+                        .child(div().flex_none().child(art))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .text_size(theme::TEXT_BODY)
+                                .truncate()
+                                .child(name.clone()),
+                        ),
+                    _ => {
+                        let about = if !entry.is_dir() && mode == ViewMode::Tiles {
+                            format!("{} \u{00B7} {}", kind(), human_size(entry.size))
+                        } else {
+                            kind()
+                        };
+                        face.items_center()
+                            .gap(theme::S3)
+                            .px(theme::S3)
                             .child(
                                 div()
-                                    .h(theme::tile(theme::TILE_THUMB, size))
+                                    .size(theme::CELL_THUMB)
                                     .flex()
                                     .flex_none()
                                     .items_center()
+                                    .justify_center()
                                     .child(art),
                             )
                             .child(
                                 div()
-                                    .w_full()
-                                    .text_size(theme::TEXT_SMALL)
-                                    .text_center()
-                                    .line_clamp(2)
-                                    .child(name.clone()),
-                            ),
-                    )
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .child(div().text_size(theme::TEXT_BODY).truncate().child(name.clone()))
+                                    .child(quiet(about)),
+                            )
+                            .when(mode == ViewMode::Content, |el| {
+                                el.child(
+                                    div()
+                                        .flex_none()
+                                        .flex()
+                                        .flex_col()
+                                        .items_end()
+                                        .child(quiet(local_datetime(entry.modified)))
+                                        .when(!entry.is_dir(), |el| el.child(quiet(human_size(entry.size)))),
+                                )
+                            })
+                    }
+                };
+                let tile = div()
+                    .id(row)
+                    .map(|el| {
+                        if mode == ViewMode::Content {
+                            el.flex_1().min_w_0()
+                        } else {
+                            el.w(cell_w)
+                        }
+                    })
+                    .h_full()
+                    .p(if mode == ViewMode::Grid {
+                        theme::S1
+                    } else {
+                        theme::BORDER
+                    })
+                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                        this.glide_hover(glide::grid(tab_ix), row, *hovered && !selected, cx)
+                    }))
+                    .child(face)
                     .role(Role::ListItem)
                     .aria_label(name.clone())
                     .aria_selected(selected);

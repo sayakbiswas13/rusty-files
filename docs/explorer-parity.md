@@ -51,7 +51,7 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | Details (list) view | Yes | |
 | Icons (grid) with thumbnails | Yes | one size |
 | Extra large / large / medium / small icons, Ctrl+wheel to change | Partial | six sizes with Ctrl+Plus / Ctrl+Minus / Ctrl+0 or Ctrl+wheel; not checked on screen |
-| List, Tiles, Content views | No | |
+| List, Tiles, Content views | Yes | folder menu > View, the palette, Ctrl+Shift+5/7/8 (shortcuts not pressed in tests). Seen on screen with keyboard moves and box selection. List fills rows left to right, not columns top to bottom as Explorer does |
 | Sort by name / date / type / size, ascending / descending | Yes | click a header |
 | Group by | Yes | Name, Date modified, Type, Size; details list only; remembered per folder |
 | Choose columns / more columns (author, dimensions…) | Partial | right-click the list header to show or hide Date, Type, Size; no extra columns |

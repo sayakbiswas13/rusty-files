@@ -91,7 +91,7 @@ impl Workspace {
                     t,
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.set_view_mode(ViewMode::Columns, cx))),
-                ViewMode::Columns => icon_button("view-mode", icons::VIEW_LIST, "Show as list (Ctrl+Shift+6)", true, t)
+                _ => icon_button("view-mode", icons::VIEW_LIST, "Show as details (Ctrl+Shift+6)", true, t)
                     .on_click(cx.listener(|this, _, _, cx| this.set_view_mode(ViewMode::List, cx))),
             })
             .child(

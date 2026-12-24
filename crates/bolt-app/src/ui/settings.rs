@@ -37,6 +37,9 @@ fn view_name(mode: ViewMode) -> &'static str {
         ViewMode::List => "list",
         ViewMode::Grid => "grid",
         ViewMode::Columns => "columns",
+        ViewMode::Compact => "compact",
+        ViewMode::Tiles => "tiles",
+        ViewMode::Content => "content",
     }
 }
 
@@ -44,6 +47,9 @@ pub fn view_from_name(name: &str) -> ViewMode {
     match name {
         "grid" => ViewMode::Grid,
         "columns" => ViewMode::Columns,
+        "compact" => ViewMode::Compact,
+        "tiles" => ViewMode::Tiles,
+        "content" => ViewMode::Content,
         _ => ViewMode::List,
     }
 }
@@ -593,8 +599,9 @@ impl Workspace {
                     .px(theme::S3)
                     .py(theme::S2)
                     .child(div().flex_1().child("Open folders as"))
-                    .child(view_choice("set-view-list", "List", ViewMode::List, cx))
+                    .child(view_choice("set-view-list", "Details", ViewMode::List, cx))
                     .child(view_choice("set-view-grid", "Icons", ViewMode::Grid, cx))
+                    .child(view_choice("set-view-tiles", "Tiles", ViewMode::Tiles, cx))
                     .child(view_choice("set-view-columns", "Columns", ViewMode::Columns, cx)),
             )
             .child(

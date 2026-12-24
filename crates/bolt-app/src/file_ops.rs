@@ -1213,7 +1213,10 @@ impl Workspace {
                 } else {
                     for (mode, glyph, label) in [
                         (ViewMode::List, I::VIEW_LIST, "Details"),
-                        (ViewMode::Grid, I::VIEW_GRID, "Grid"),
+                        (ViewMode::Grid, I::VIEW_GRID, "Icons"),
+                        (ViewMode::Compact, I::VIEW_COMPACT, "List"),
+                        (ViewMode::Tiles, I::VIEW_TILES, "Tiles"),
+                        (ViewMode::Content, I::VIEW_CONTENT, "Content"),
                         (ViewMode::Columns, I::VIEW_COLUMNS, "Columns"),
                     ] {
                         rows.push(item(glyph, label, tick(view == mode), C::View(mode)));

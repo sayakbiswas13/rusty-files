@@ -278,6 +278,9 @@ not done or not verified. Things worth knowing before changing code:
 - Releases: build with `--remap-path-prefix` so no local paths are in the binary, zip `rusty-files.exe` with
   `scripts/install.ps1`, `scripts/uninstall.ps1`, `LICENSE` and `packaging/*`, and attach it with `gh release`.
   Commits carry no Claude co-author line. Build folders are large (30 GB): clear them when a batch is done.
+- Views drawn as cells (`ViewMode::is_cells`: Grid, Compact = Explorer's "List", Tiles, Content) all go through
+  `render_grid`/`render_tile_lines`; one item's size is `Workspace::cell_size`, which layout, paging and box
+  selection also use. Content is one full-width cell per line.
 - `BOLT_TEST_POSTED_POINTER=1` keeps posted (fake) pointer moves from being discarded as stale; tests only.
 
 ## Working rules

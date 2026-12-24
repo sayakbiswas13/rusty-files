@@ -87,6 +87,15 @@ pub const TILE_WIDTH: Pixels = px(112.);
 pub const TILE_HEIGHT: Pixels = px(128.);
 pub const TILE_ICON: Pixels = px(44.);
 pub const TILE_THUMB: Pixels = px(64.);
+/// List view (names only): the width of one name.
+pub const COMPACT_WIDTH: Pixels = px(240.);
+/// Tiles view: one tile and its icon or thumbnail.
+pub const TILES_WIDTH: Pixels = px(264.);
+pub const TILES_HEIGHT: Pixels = px(64.);
+/// Content view: the height of one row. Tiles and Content share the icon size.
+pub const CONTENT_HEIGHT: Pixels = px(56.);
+pub const CELL_ICON: Pixels = px(28.);
+pub const CELL_THUMB: Pixels = px(40.);
 /// Pictures larger than this are shown as icons rather than decoded for a thumbnail.
 pub const THUMBNAIL_MAX_BYTES: u64 = 24 * 1024 * 1024;
 /// The strip of icon buttons at the top of a menu, and the line naming what the menu is about.
