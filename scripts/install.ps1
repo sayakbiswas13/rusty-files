@@ -16,7 +16,8 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Source = (Join-Path $env:USERPROFILE '.bolt-target\release\rusty-files.exe'),
+    # Empty: the program beside this script (a downloaded release), else the build output of a source checkout.
+    [string]$Source = '',
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\Rusty Files'),
     [switch]$StartWithWindows,
     [switch]$DefaultFileManager,
@@ -29,8 +30,14 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
+if (-not $Source) {
+    $beside = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'rusty-files.exe'
+    $Source = if (Test-Path -LiteralPath $beside -PathType Leaf) { $beside }
+              else { Join-Path $env:USERPROFILE '.bolt-target\release\rusty-files.exe' }
+}
+
 if (-not (Test-Path -LiteralPath $Source -PathType Leaf)) {
-    throw "Build first: '$Source' does not exist (cargo build --workspace --release)."
+    throw "'$Source' does not exist. Keep install.ps1 beside rusty-files.exe, or build first (cargo build --release -p bolt-app)."
 }
 
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null

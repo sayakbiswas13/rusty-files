@@ -3,7 +3,7 @@
 A fast, native file explorer for Windows 11, written in Rust. No Electron, no webview: the interface is drawn on
 the GPU with [GPUI](https://www.gpui.rs/) (Direct3D 11 and DirectWrite).
 
-![Rusty Files showing a folder in the details view](docs/screenshot.png)
+![A short tour of Rusty Files: list, menu, search, grid, preview, dual pane, settings and the light theme](docs/images/tour.gif)
 
 > **Status: early.** It is usable day to day on the author's machine, but it is a first implementation. Read
 > [What is not done](#what-is-not-done) before you make it your default file manager.
@@ -38,12 +38,39 @@ Measured on one machine with a release build; the method and every number are in
 | Cold start to first frame | < 100 ms | 455 ms (**target missed**) |
 | Scrolling at the display refresh rate | | not measured |
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Details list](docs/images/list.png) Details list | ![Icon grid with thumbnails](docs/images/grid.png) Icon grid with thumbnails |
+| ![Right-click menu](docs/images/menu.png) Right-click menu | ![Command palette](docs/images/palette.png) Command palette (Ctrl+K) |
+| ![Preview panel](docs/images/preview.png) Preview panel | ![Dual pane](docs/images/dual.png) Dual pane |
+| ![Settings](docs/images/settings.png) Settings | ![Light theme](docs/images/light.png) Light theme |
+
 ## Install
 
-There are no prebuilt downloads yet. Build it yourself:
+Needs Windows 11 (64-bit).
 
-Requirements: Windows 11, [Rust](https://rustup.rs/) (the pinned toolchain installs itself from
-`rust-toolchain.toml`), the Visual Studio C++ build tools, and the Windows SDK (release builds run its `fxc.exe`).
+1. Download `rusty-files-windows-x64.zip` from the
+   [latest release](https://github.com/sayakbiswas13/rusty-files/releases/latest).
+2. Unzip it anywhere.
+3. Double-click **Install.cmd**. It copies the app to your user profile and adds a Start menu shortcut.
+   No administrator rights are needed.
+4. Open **Rusty Files** from the Start menu.
+
+The download is not code-signed, so Windows SmartScreen may warn about an unknown publisher the first time:
+choose **More info**, then **Run anyway**, or build from source below if you would rather not.
+
+To make it your file manager (folders, Win+E and "Show in folder" open Rusty Files instead of Explorer), run
+**Install as default file manager.cmd** from the same folder. **Uninstall.cmd** undoes everything and gives
+folders back to File Explorer. Your settings are kept unless you delete `%APPDATA%\Rusty Files`.
+
+You can also just run `rusty-files.exe` from the unzipped folder without installing.
+
+## Build from source
+
+Requirements: [Rust](https://rustup.rs/) (the pinned toolchain installs itself from `rust-toolchain.toml`), the
+Visual Studio C++ build tools, and the Windows SDK (release builds run its `fxc.exe`).
 
 ```powershell
 git clone https://github.com/sayakbiswas13/rusty-files
@@ -52,23 +79,8 @@ cargo build --release -p bolt-app
 ```
 
 The first build takes several minutes. If linking fails with `LNK1104`, the build folder's path is too long:
-set `CARGO_TARGET_DIR` to a short path such as `C:\rf-target` and build again.
-
-Run it once without installing:
-
-```powershell
-cargo run --release -p bolt-app
-```
-
-Install it for your user account (no administrator rights needed):
-
-```powershell
-scripts\install.ps1
-```
-
-Options: `-StartWithWindows` starts it in the tray at sign-in, and `-DefaultFileManager` makes folders, Win+E and
-"Show in folder" open Rusty Files instead of Explorer. Both are per-user registry settings, and
-`scripts\uninstall.ps1` undoes everything the installer did.
+set `CARGO_TARGET_DIR` to a short path such as `C:\rf-target` and build again. `scripts\install.ps1` installs
+the copy you built (it looks in `%USERPROFILE%\.bolt-target\release`, or pass `-Source <path to rusty-files.exe>`).
 
 ## What is not done
 
