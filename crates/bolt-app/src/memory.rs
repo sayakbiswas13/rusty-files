@@ -12,6 +12,7 @@ use std::path::PathBuf;
 const VIEWS_FILE: &str = "folder-views.txt";
 const RECENT_FILE: &str = "recent-folders.txt";
 const SEARCHES_FILE: &str = "search-history.txt";
+const SAVED_FILE: &str = "saved-searches.txt";
 
 fn view_name(mode: ViewMode) -> &'static str {
     match mode {
@@ -21,6 +22,7 @@ fn view_name(mode: ViewMode) -> &'static str {
         ViewMode::Compact => "compact",
         ViewMode::Tiles => "tiles",
         ViewMode::Content => "content",
+        ViewMode::Gallery => "gallery",
     }
 }
 
@@ -44,6 +46,7 @@ fn parse_view(line: &str) -> Option<(PathBuf, (ViewMode, SortSpec))> {
         "compact" => ViewMode::Compact,
         "tiles" => ViewMode::Tiles,
         "content" => ViewMode::Content,
+        "gallery" => ViewMode::Gallery,
         _ => return None,
     };
     let key = match parts.next()? {
@@ -87,6 +90,7 @@ pub struct Remembered {
     views: Vec<String>,
     recent: Vec<String>,
     searches: Vec<String>,
+    saved: Vec<String>,
 }
 
 pub fn read() -> Remembered {
@@ -99,6 +103,7 @@ pub fn read() -> Remembered {
         views: lines(VIEWS_FILE),
         recent: lines(RECENT_FILE),
         searches: lines(SEARCHES_FILE),
+        saved: lines(SAVED_FILE),
     }
 }
 
@@ -113,10 +118,39 @@ impl Workspace {
             }
         }
         self.recent_folders = recent;
+        if self.saved_searches.is_empty() {
+            self.saved_searches = remembered.saved;
+            self.saved_searches.truncate(theme::SAVED_SEARCHES_KEPT);
+        }
         if self.search_history.is_empty() {
             self.search_history = remembered.searches;
             self.search_history.truncate(theme::SEARCH_HISTORY_KEPT);
         }
+    }
+
+    /// Saves a search so the palette always offers it, or forgets it if it is saved already.
+    pub(crate) fn toggle_saved_search(&mut self, query: &str, cx: &mut Context<Self>) {
+        let query = query.trim();
+        if query.is_empty() {
+            return;
+        }
+        let saved = if let Some(at) = self.saved_searches.iter().position(|kept| kept == query) {
+            self.saved_searches.remove(at);
+            false
+        } else {
+            self.saved_searches.insert(0, query.to_string());
+            self.saved_searches.truncate(theme::SAVED_SEARCHES_KEPT);
+            true
+        };
+        let lines = self.saved_searches.clone();
+        cx.background_executor()
+            .spawn(async move {
+                if let Some(file) = settings::config_file(SAVED_FILE) {
+                    let _ = settings::save_lines(&file, &lines);
+                }
+            })
+            .detach();
+        self.set_notice(if saved { "Search saved" } else { "Saved search removed" }.into(), cx);
     }
 
     /// Notes a search that led somewhere, newest first, and saves the list.

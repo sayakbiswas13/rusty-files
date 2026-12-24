@@ -40,6 +40,7 @@ fn view_name(mode: ViewMode) -> &'static str {
         ViewMode::Compact => "compact",
         ViewMode::Tiles => "tiles",
         ViewMode::Content => "content",
+        ViewMode::Gallery => "gallery",
     }
 }
 
@@ -50,6 +51,7 @@ pub fn view_from_name(name: &str) -> ViewMode {
         "compact" => ViewMode::Compact,
         "tiles" => ViewMode::Tiles,
         "content" => ViewMode::Content,
+        "gallery" => ViewMode::Gallery,
         _ => ViewMode::List,
     }
 }

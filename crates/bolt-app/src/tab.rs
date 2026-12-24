@@ -20,6 +20,8 @@ pub enum ViewMode {
     Tiles,
     /// One tall row per item: icon, name and type, with date and size at the right.
     Content,
+    /// The grid at a large fixed size, for looking through pictures.
+    Gallery,
 }
 
 #[derive(Clone, Debug, PartialEq)]

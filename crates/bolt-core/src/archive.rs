@@ -60,6 +60,15 @@ fn run(command: &mut Command) -> Result<(), String> {
 
 /// Packs `sources` (all in one folder) into a new `.zip` next to them and returns its path.
 pub fn compress(sources: &[PathBuf]) -> Result<PathBuf, String> {
+    compress_as(sources, ".zip")
+}
+
+/// The same, as another kind of archive: `ext` is `.zip`, `.7z`, `.tar` or `.tar.gz`
+/// (`tar.exe` picks the format from the name).
+pub fn compress_as(sources: &[PathBuf], ext: &str) -> Result<PathBuf, String> {
+    if ![".zip", ".7z", ".tar", ".tar.gz"].contains(&ext) {
+        return Err("That kind of archive cannot be made".into());
+    }
     let first = sources.first().ok_or("Nothing to compress")?;
     let dir = first.parent().ok_or("That item has no folder")?;
     if sources.iter().any(|source| source.parent() != Some(dir)) {
@@ -72,7 +81,7 @@ pub fn compress(sources: &[PathBuf]) -> Result<PathBuf, String> {
     }
     .map(|name| name.to_string_lossy().into_owned())
     .unwrap_or_else(|| "Archive".into());
-    let dest = unused_path(dir, &stem, ".zip");
+    let dest = unused_path(dir, &stem, ext);
     let mut command = Command::new(system_tool("tar.exe"));
     command
         .arg("-a")
@@ -213,6 +222,22 @@ mod tests {
         assert_eq!(fs::read(out.join("box").join("two.txt")).unwrap(), b"second");
         // The originals are untouched.
         assert_eq!(fs::read(root.join("one.txt")).unwrap(), b"first");
+    }
+
+    #[test]
+    fn other_archive_kinds_round_trip() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let root = temp.path();
+        fs::write(root.join("one.txt"), b"first").unwrap();
+        for ext in [".7z", ".tar", ".tar.gz"] {
+            let made = compress_as(&[root.join("one.txt")], ext).unwrap();
+            assert!(made.starts_with(root) && made.is_file(), "{ext}");
+            assert!(made.to_string_lossy().ends_with(ext));
+            let out = extract(&made).unwrap();
+            assert!(out.starts_with(root));
+            assert_eq!(fs::read(out.join("one.txt")).unwrap(), b"first", "{ext}");
+        }
+        assert!(compress_as(&[root.join("one.txt")], ".exe").is_err());
     }
 
     #[test]

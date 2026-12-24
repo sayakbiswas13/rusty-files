@@ -416,8 +416,12 @@ impl Workspace {
         let selected_label: SharedString = format!("{} items", tab.selection.count()).into();
         let workspace = cx.entity().downgrade();
         let listing = &tab.listing;
-        let size = self.icon_size;
         let mode = tab.view_mode;
+        let size = if mode == ViewMode::Gallery {
+            theme::GALLERY_PERCENT
+        } else {
+            self.icon_size
+        };
         let (cell_w, cell_h) = self.cell_size(mode, px(0.));
         let mut lines = Vec::with_capacity(range.len());
         for line in range {
@@ -439,7 +443,7 @@ impl Workspace {
                     && entry.size <= theme::THUMBNAIL_MAX_BYTES
                     && icons::is_picture(ext);
                 let (thumb, glyph_size) = match mode {
-                    ViewMode::Grid => (
+                    ViewMode::Grid | ViewMode::Gallery => (
                         theme::tile(theme::TILE_THUMB, size),
                         theme::tile(theme::TILE_ICON, size),
                     ),
@@ -491,7 +495,7 @@ impl Workspace {
                         .child(text)
                 };
                 let face = match mode {
-                    ViewMode::Grid => face
+                    ViewMode::Grid | ViewMode::Gallery => face
                         .flex_col()
                         .items_center()
                         .gap(theme::S1)
@@ -568,7 +572,7 @@ impl Workspace {
                         }
                     })
                     .h_full()
-                    .p(if mode == ViewMode::Grid {
+                    .p(if matches!(mode, ViewMode::Grid | ViewMode::Gallery) {
                         theme::S1
                     } else {
                         theme::BORDER

@@ -45,6 +45,33 @@ fn known(id: &GUID) -> Option<PathBuf> {
     }
 }
 
+/// The folder a `shell:` name stands for ("shell:Downloads", "shell:Startup"), if it is a real folder.
+/// Asks the shell, so it belongs on a background thread.
+pub fn shell_folder(name: &str) -> Option<PathBuf> {
+    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize, IBindCtx};
+    use windows::Win32::UI::Shell::{GPFIDL_DEFAULT, ILFree, SHGetPathFromIDListEx, SHParseDisplayName};
+    let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+    // SAFETY: COM is initialised and uninitialised on this thread only; the name is null-terminated;
+    // the item list the shell returns is freed exactly once.
+    unsafe {
+        let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let mut pidl = std::ptr::null_mut();
+        let parsed = SHParseDisplayName(PCWSTR(wide.as_ptr()), None::<&IBindCtx>, &mut pidl, 0, None);
+        let mut found = None;
+        if parsed.is_ok() && !pidl.is_null() {
+            let mut buf = vec![0u16; 32_768];
+            if SHGetPathFromIDListEx(pidl, &mut buf, GPFIDL_DEFAULT).as_bool() {
+                found = Some(PathBuf::from(from_buf(&buf))).filter(|path| path.is_absolute());
+            }
+            ILFree(Some(pidl));
+        }
+        if init.is_ok() {
+            CoUninitialize();
+        }
+        found
+    }
+}
+
 pub fn known_folders() -> Vec<Place> {
     let table: [(PlaceKind, &str, &GUID); 7] = [
         (PlaceKind::Home, "Home", &FOLDERID_Profile),

@@ -289,6 +289,13 @@ not done or not verified. Things worth knowing before changing code:
   labels in `theme::COL_LABELS`); their text comes from `content.rs::column_text`. `Entry::created` is filled by
   `Listing::stamp_created` after a push (0 inside archives). To add a column: `settings::COLUMNS`, the theme
   tables, `column_text`, and the header's `keys`/`ids`.
+- Icons: a new `icons/<name>.svg` constant draws nothing until its name is added to the `icon_assets!` list at the
+  top of `icons.rs`.
+- Edit scripts: `cargo fmt` rewraps long lines, so match on short fragments, and never half-apply a multi-file edit.
+- Gallery is the grid at `theme::GALLERY_PERCENT`. Shell verbs on items go through `Workspace::run_verb_on`
+  (`shell::run_verb`); `shell:` names typed in the path bar are resolved off-thread (`places::shell_folder`) and
+  come back as `OpMsg::Go`. Saved searches: `Workspace::saved_searches`, `memory.rs::toggle_saved_search`; the
+  palette's save entry is always the last item (`save_item`), so Enter never hits it by accident.
 - `BOLT_TEST_POSTED_POINTER=1` keeps posted (fake) pointer moves from being discarded as stale; tests only.
 
 ## Working rules

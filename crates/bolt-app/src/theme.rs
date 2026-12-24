@@ -606,3 +606,14 @@ pub const CHECK_SIZE: Pixels = px(16.);
 /// How many past searches are kept and offered.
 pub const SEARCH_HISTORY_KEPT: usize = 20;
 pub const SEARCH_HISTORY_SHOWN: usize = 6;
+
+/// Gallery view: the grid at one large, fixed size.
+pub const GALLERY_PERCENT: u32 = 240;
+/// Archive kinds offered under "Compress to", besides ZIP: label and file ending.
+pub const COMPRESS_KINDS: [(&str, &str); 3] = [("7z", ".7z"), ("TAR", ".tar"), ("TAR.GZ", ".tar.gz")];
+/// File types that get a "Print" entry.
+pub const PRINTABLE: [&str; 12] = [
+    "pdf", "txt", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "rtf", "png", "jpg", "jpeg",
+];
+/// How many saved searches are kept.
+pub const SAVED_SEARCHES_KEPT: usize = 30;

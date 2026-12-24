@@ -17,6 +17,14 @@ gpui_kit::assets::icon_assets!(
         ArrowRight,
         ArrowUp,
         RotateCw,
+        RotateCcw,
+        Printer,
+        Wallpaper,
+        Images,
+        Unplug,
+        TableOfContents,
+        LayoutList,
+        Rows3,
         ChevronRight,
         ChevronUp,
         ChevronDown,
@@ -115,6 +123,14 @@ pub const PALETTE: &str = "icons/scan-search.svg";
 pub const PREVIEW: &str = "icons/panel-right.svg";
 pub const VIEW_GRID: &str = "icons/layout-grid.svg";
 pub const VIEW_LIST: &str = "icons/list.svg";
+pub const VIEW_GALLERY: &str = "icons/images.svg";
+pub const NETWORK: &str = "icons/network.svg";
+pub const UNPLUG: &str = "icons/unplug.svg";
+pub const PRINT: &str = "icons/printer.svg";
+pub const ROTATE_CW: &str = "icons/rotate-cw.svg";
+pub const ROTATE_CCW: &str = "icons/rotate-ccw.svg";
+pub const WALLPAPER: &str = "icons/wallpaper.svg";
+pub const STAR: &str = "icons/star.svg";
 pub const VIEW_COMPACT: &str = "icons/table-of-contents.svg";
 pub const VIEW_TILES: &str = "icons/layout-list.svg";
 pub const VIEW_CONTENT: &str = "icons/rows-3.svg";

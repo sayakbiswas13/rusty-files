@@ -29,6 +29,9 @@ pub enum PaletteAction {
     ViewCompact,
     ViewTiles,
     ViewContent,
+    ViewGallery,
+    MapDrive,
+    DisconnectDrive,
     Refresh,
     PinCurrent,
     FolderSizes,
@@ -36,7 +39,7 @@ pub enum PaletteAction {
     Settings,
 }
 
-const ACTIONS: [(PaletteAction, &str, &str, &str); 17] = [
+const ACTIONS: [(PaletteAction, &str, &str, &str); 20] = [
     (PaletteAction::Settings, icons::SETTINGS, "Settings", "Ctrl+,"),
     (
         PaletteAction::ViewColumns,
@@ -102,6 +105,14 @@ const ACTIONS: [(PaletteAction, &str, &str, &str); 17] = [
         "Show as content",
         "Ctrl+Shift+8",
     ),
+    (PaletteAction::ViewGallery, icons::VIEW_GALLERY, "Show as gallery", ""),
+    (PaletteAction::MapDrive, icons::NETWORK, "Map network drive\u{2026}", ""),
+    (
+        PaletteAction::DisconnectDrive,
+        icons::UNPLUG,
+        "Disconnect network drive\u{2026}",
+        "",
+    ),
     (PaletteAction::Refresh, icons::REFRESH, "Refresh", "F5"),
     (
         PaletteAction::PinCurrent,
@@ -118,6 +129,8 @@ pub enum PaletteTarget {
     File(PathBuf),
     /// A past search: choosing it types it again.
     Query(String),
+    /// Keep the search being typed, or stop keeping it.
+    SaveQuery(String),
 }
 
 #[derive(Clone)]
@@ -191,7 +204,19 @@ impl Workspace {
         }
         let mut items: Vec<PaletteItem> = Vec::new();
         if needle.is_empty() {
-            for past in self.search_history.iter().take(theme::SEARCH_HISTORY_SHOWN) {
+            for kept in &self.saved_searches {
+                items.push(PaletteItem {
+                    glyph: icons::STAR,
+                    title: kept.clone().into(),
+                    detail: "Saved search".into(),
+                    target: PaletteTarget::Query(kept.clone()),
+                });
+            }
+            let fresh = self
+                .search_history
+                .iter()
+                .filter(|past| !self.saved_searches.contains(past));
+            for past in fresh.take(theme::SEARCH_HISTORY_SHOWN) {
                 items.push(PaletteItem {
                     glyph: icons::RECENT,
                     title: past.clone().into(),
@@ -229,7 +254,14 @@ impl Workspace {
                 palette.items.split_off(palette.own)
             };
             palette.own = items.len();
-            items.extend(files);
+            items.extend(
+                files
+                    .into_iter()
+                    .filter(|file| !matches!(file.target, PaletteTarget::SaveQuery(_))),
+            );
+            if !needle.is_empty() {
+                items.push(save_item(&needle, self.saved_searches.contains(&needle)));
+            }
             palette.items = items;
             palette.active = 0;
             palette.generation = generation;
@@ -375,6 +407,11 @@ impl Workspace {
                 PaletteTarget::File(hit.path)
             },
         }));
+        // Last, so Enter on a fresh search opens the best match rather than saving.
+        let query = palette.query.clone();
+        palette
+            .items
+            .push(save_item(&query, self.saved_searches.contains(&query)));
         palette.active = palette.active.min(palette.items.len().saturating_sub(1));
         palette.found = Some((total, took));
         cx.notify();
@@ -396,6 +433,12 @@ impl Workspace {
         let Some(item) = palette.items.get(ix.unwrap_or(palette.active)).cloned() else {
             return;
         };
+        if let PaletteTarget::SaveQuery(query) = &item.target {
+            // The palette stays open: only the entry's wording changes.
+            let query = query.clone();
+            self.toggle_saved_search(&query, cx);
+            return self.palette_query(query, cx);
+        }
         if let PaletteTarget::Query(past) = &item.target {
             let past = past.clone();
             self.palette_input
@@ -409,7 +452,7 @@ impl Workspace {
         }
         self.close_palette(window, cx);
         match item.target {
-            PaletteTarget::Query(_) => {}
+            PaletteTarget::Query(_) | PaletteTarget::SaveQuery(_) => {}
             PaletteTarget::Folder(path) => self.navigate(path, window, cx),
             PaletteTarget::File(path) if reveal => self.reveal_path(path, window, cx),
             PaletteTarget::File(path) => self.open_file(path),
@@ -429,6 +472,9 @@ impl Workspace {
                 PaletteAction::ViewCompact => self.set_view_mode(ViewMode::Compact, cx),
                 PaletteAction::ViewTiles => self.set_view_mode(ViewMode::Tiles, cx),
                 PaletteAction::ViewContent => self.set_view_mode(ViewMode::Content, cx),
+                PaletteAction::ViewGallery => self.set_view_mode(ViewMode::Gallery, cx),
+                PaletteAction::MapDrive => self.network_drive(false),
+                PaletteAction::DisconnectDrive => self.network_drive(true),
                 PaletteAction::Refresh => self.refresh(window, cx),
                 PaletteAction::Settings => self.toggle_settings(window, cx),
                 PaletteAction::ToggleDual => self.toggle_dual(window, cx),
@@ -653,5 +699,20 @@ fn ext_of(name: &str) -> Vec<u16> {
     match name.rsplit_once('.') {
         Some((stem, ext)) if !stem.is_empty() => ext.encode_utf16().collect(),
         _ => Vec::new(),
+    }
+}
+
+/// The entry that keeps the search being typed, or stops keeping it.
+fn save_item(query: &str, saved: bool) -> PaletteItem {
+    PaletteItem {
+        glyph: icons::STAR,
+        title: if saved {
+            "Remove this saved search"
+        } else {
+            "Save this search"
+        }
+        .into(),
+        detail: query.to_string().into(),
+        target: PaletteTarget::SaveQuery(query.to_string()),
     }
 }

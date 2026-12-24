@@ -56,6 +56,8 @@ pub enum OpMsg {
         undoable: bool,
     },
     Notice(String),
+    /// Open this folder in the active tab.
+    Go(PathBuf),
     /// A finished SHA-256, to copy.
     Hashed(String),
     /// Files found so far by a search inside files; `summary` arrives with the last batch.
@@ -368,6 +370,7 @@ impl Workspace {
     pub(crate) fn on_op_msg(&mut self, msg: OpMsg, window: &mut Window, cx: &mut Context<Self>) {
         match msg {
             OpMsg::Notice(text) => self.set_notice(text, cx),
+            OpMsg::Go(path) => self.navigate(path, window, cx),
             OpMsg::Hashed(hash) => {
                 self.set_notice(format!("SHA-256 copied: {hash}"), cx);
                 cx.write_to_clipboard(ClipboardItem::new_string(hash));
@@ -707,7 +710,23 @@ impl Workspace {
     }
 
     /// Packs the selection into a new ZIP beside it.
-    pub(crate) fn compress_selected(&mut self, cx: &mut Context<Self>) {
+    /// Runs a shell verb on `path`; a failure shows as a message.
+    pub(crate) fn run_verb_on(&mut self, path: PathBuf, verb: &'static str) {
+        let tx = self.ops_tx.clone();
+        bolt_core::shell::run_verb(path, verb, move |error| {
+            let _ = tx.send_blocking(OpMsg::Notice(format!("That didn\u{2019}t work: {error}")));
+        });
+    }
+
+    /// Shows Windows' window for mapping or disconnecting a network drive.
+    pub(crate) fn network_drive(&mut self, disconnect: bool) {
+        let tx = self.ops_tx.clone();
+        bolt_core::shell::network_drive_dialog(self.hwnd, disconnect, move |error| {
+            let _ = tx.send_blocking(OpMsg::Notice(format!("That didn\u{2019}t work: {error}")));
+        });
+    }
+
+    pub(crate) fn compress_selected(&mut self, ext: &'static str, cx: &mut Context<Self>) {
         if self.zip_blocks() {
             return;
         }
@@ -719,7 +738,7 @@ impl Workspace {
         let tx = self.ops_tx.clone();
         cx.background_executor()
             .spawn(async move {
-                let text = match bolt_core::archive::compress(&sources) {
+                let text = match bolt_core::archive::compress_as(&sources, ext) {
                     Ok(zip) => format!("Created {}", zip.file_name().unwrap_or_default().to_string_lossy()),
                     Err(error) => format!("Couldn\u{2019}t compress: {error}"),
                 };
@@ -1238,6 +1257,7 @@ impl Workspace {
                 }
                 items.push(item(I::DUPLICATE, "Duplicate", "Ctrl+Alt+D", C::Duplicate).divider());
                 items.push(item(I::ZIP, "Compress to ZIP", "", C::Compress));
+                items.push(item(I::ZIP, "Compress to", "", C::CompressMenu));
                 if archive {
                     items.push(item(I::UNZIP, "Extract to a new folder", "", C::Extract));
                 }
@@ -1253,6 +1273,12 @@ impl Workspace {
                 if single && !folder {
                     items.push(item(I::HASH, "Copy SHA-256", "", C::Checksum));
                     items.push(item(I::OPEN, "Open with\u{2026}", "", C::OpenWith).divider());
+                    let ext = tab.listing.ext(entry as usize);
+                    let printable =
+                        theme::PRINTABLE.contains(&String::from_utf16_lossy(ext).to_ascii_lowercase().as_str());
+                    if printable || crate::icons::is_picture(ext) {
+                        items.push(item(I::PRINT, "Print and picture tools", "", C::ActionsMenu));
+                    }
                 }
                 items.push(item(I::FILE_LINK, "Create shortcut", "", C::CreateShortcut));
                 if single {
@@ -1377,6 +1403,53 @@ impl Workspace {
                 }
                 return;
             }
+            C::ActionsMenu => {
+                use crate::icons as I;
+                let Some(path) = self.selected_paths().into_iter().next() else {
+                    return;
+                };
+                let ext = path
+                    .extension()
+                    .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
+                    .unwrap_or_default();
+                let wide: Vec<u16> = ext.encode_utf16().collect();
+                let mut rows = vec![item(I::BACK, "Back", "", C::Back)];
+                if theme::PRINTABLE.contains(&ext.as_str()) {
+                    rows.push(item(I::PRINT, "Print", "", C::Verb("print")).divider());
+                }
+                if crate::icons::is_picture(&wide) {
+                    rows.push(item(I::ROTATE_CW, "Rotate right", "", C::Verb("rotate90")).divider());
+                    rows.push(item(I::ROTATE_CCW, "Rotate left", "", C::Verb("rotate270")));
+                    rows.push(item(
+                        I::WALLPAPER,
+                        "Set as desktop background",
+                        "",
+                        C::Verb("setdesktopwallpaper"),
+                    ));
+                }
+                if let Some(menu) = &mut self.menu {
+                    let previous = std::mem::replace(&mut menu.items, rows);
+                    menu.root.get_or_insert(previous);
+                    menu.active = None;
+                    cx.notify();
+                }
+                return;
+            }
+            C::CompressMenu => {
+                use crate::icons as I;
+                let mut rows = vec![item(I::BACK, "Back", "", C::Back)];
+                for (ix, (label, ext)) in theme::COMPRESS_KINDS.iter().enumerate() {
+                    let row = item(I::ZIP, label, "", C::CompressAs(ext));
+                    rows.push(if ix == 0 { row.divider() } else { row });
+                }
+                if let Some(menu) = &mut self.menu {
+                    let previous = std::mem::replace(&mut menu.items, rows);
+                    menu.root.get_or_insert(previous);
+                    menu.active = None;
+                    cx.notify();
+                }
+                return;
+            }
             C::NewMenu => {
                 use crate::icons as I;
                 let mut rows = vec![
@@ -1429,6 +1502,7 @@ impl Workspace {
                         (ViewMode::Compact, I::VIEW_COMPACT, "List"),
                         (ViewMode::Tiles, I::VIEW_TILES, "Tiles"),
                         (ViewMode::Content, I::VIEW_CONTENT, "Content"),
+                        (ViewMode::Gallery, I::VIEW_GALLERY, "Gallery"),
                         (ViewMode::Columns, I::VIEW_COLUMNS, "Columns"),
                     ] {
                         rows.push(item(glyph, label, tick(view == mode), C::View(mode)));
@@ -1514,7 +1588,15 @@ impl Workspace {
             }
             C::SelectPattern => self.select_by_pattern(window, cx),
             C::Duplicate => self.duplicate_selected(),
-            C::Compress => self.compress_selected(cx),
+            C::Compress => self.compress_selected(".zip", cx),
+            C::CompressAs(ext) => self.compress_selected(ext, cx),
+            C::Verb(verb) => {
+                if let Some(path) = self.selected_paths().into_iter().next() {
+                    self.run_verb_on(path, verb);
+                }
+            }
+            C::VerbOn(path, verb) => self.run_verb_on(path, verb),
+            C::NetDrive(disconnect) => self.network_drive(disconnect),
             C::Extract => self.extract_selected(cx),
             C::ZipExtract(all) => self.extract_from_zip(all, cx),
             C::Checksum => self.checksum_selected(cx),
@@ -1564,7 +1646,15 @@ impl Workspace {
                 self.group_by(key, cx);
             }
             C::View(mode) => self.set_view_mode(mode, cx),
-            C::Sub(_) | C::SortMenu | C::ViewMenu | C::GroupMenu | C::NewMenu | C::Back | C::None => {}
+            C::Sub(_)
+            | C::SortMenu
+            | C::ViewMenu
+            | C::GroupMenu
+            | C::NewMenu
+            | C::CompressMenu
+            | C::ActionsMenu
+            | C::Back
+            | C::None => {}
         }
     }
 
@@ -1708,6 +1798,21 @@ impl Workspace {
             items.push(item(I::UNPIN, "Unpin from sidebar", "", C::Unpin(path.clone())).divider());
         } else {
             items.push(item(I::PIN, "Pin to sidebar", "", C::Pin(path.clone())).divider());
+        }
+        // A drive: what its kind allows.
+        let shown = path.to_string_lossy().trim_end_matches('\\').to_ascii_uppercase();
+        let drive = self
+            .drives
+            .iter()
+            .find(|drive| drive.letter.trim_end_matches('\\').eq_ignore_ascii_case(&shown));
+        match drive.map(|drive| drive.kind) {
+            Some(bolt_core::places::DriveKind::Removable | bolt_core::places::DriveKind::Optical) => {
+                items.push(item(I::UNPLUG, "Eject", "", C::VerbOn(path.clone(), "eject")).divider());
+            }
+            Some(bolt_core::places::DriveKind::Network) => {
+                items.push(item(I::UNPLUG, "Disconnect\u{2026}", "", C::NetDrive(true)).divider());
+            }
+            _ => {}
         }
         items.push(item(I::PROPERTIES, "Properties", "", C::PropertiesOf(path.clone())).divider());
         self.menu_token += 1;

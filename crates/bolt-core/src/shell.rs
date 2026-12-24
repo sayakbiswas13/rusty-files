@@ -55,22 +55,46 @@ fn open_blocking(path: &Path) -> Result<(), String> {
 
 /// Opens the Windows Properties window for a file or folder.
 pub fn show_properties(path: PathBuf, on_error: impl FnOnce(String) + Send + 'static) {
-    invoke_verb(path, windows::core::w!("properties"), on_error)
+    run_verb(path, "properties", on_error)
 }
 
 /// Shows Windows' "Open with" chooser for a file.
 pub fn open_with_chooser(path: PathBuf, on_error: impl FnOnce(String) + Send + 'static) {
-    invoke_verb(path, windows::core::w!("openas"), on_error)
+    run_verb(path, "openas", on_error)
 }
 
-fn invoke_verb(path: PathBuf, verb: PCWSTR, on_error: impl FnOnce(String) + Send + 'static) {
-    // A static wide string: its address is safe to carry to the worker thread.
-    let verb = verb.0 as usize;
+/// Shows Windows' "Map network drive" or "Disconnect network drive" window, owned by `owner`.
+pub fn network_drive_dialog(owner: Option<isize>, disconnect: bool, on_error: impl FnOnce(String) + Send + 'static) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::NetworkManagement::WNet::{RESOURCETYPE_DISK, WNetConnectionDialog, WNetDisconnectDialog};
+    std::thread::Builder::new()
+        .name("bolt-net-drive".into())
+        .spawn(move || {
+            let hwnd = HWND(owner.unwrap_or(0) as *mut _);
+            // SAFETY: both calls only show a system dialog; a null or stale owner is tolerated.
+            let code = unsafe {
+                if disconnect {
+                    WNetDisconnectDialog(Some(hwnd), RESOURCETYPE_DISK.0)
+                } else {
+                    WNetConnectionDialog(hwnd, RESOURCETYPE_DISK.0)
+                }
+            };
+            // 0 is done; all bits set means the user closed the window.
+            if code.0 != 0 && code.0 != u32::MAX {
+                on_error(format!("Windows error {}", code.0));
+            }
+        })
+        .ok();
+}
+
+/// Runs one of an item's shell verbs ("print", "rotate90", "eject"...), as its menu entry would.
+pub fn run_verb(path: PathBuf, verb: &'static str, on_error: impl FnOnce(String) + Send + 'static) {
     std::thread::Builder::new()
         .name("bolt-shell-verb".into())
         .spawn(move || {
             use std::os::windows::ffi::OsStrExt;
             let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+            let verb: Vec<u16> = verb.encode_utf16().chain(Some(0)).collect();
             // SAFETY: COM is initialised and uninitialised on this thread only;
             // the strings are null-terminated and outlive the call.
             let result = unsafe {
@@ -78,7 +102,7 @@ fn invoke_verb(path: PathBuf, verb: PCWSTR, on_error: impl FnOnce(String) + Send
                 let mut info = SHELLEXECUTEINFOW {
                     cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
                     fMask: SEE_MASK_INVOKEIDLIST,
-                    lpVerb: PCWSTR(verb as *const u16),
+                    lpVerb: PCWSTR(verb.as_ptr()),
                     lpFile: PCWSTR(wide.as_ptr()),
                     nShow: SW_SHOWNORMAL.0,
                     ..Default::default()

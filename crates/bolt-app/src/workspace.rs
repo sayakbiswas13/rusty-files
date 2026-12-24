@@ -361,6 +361,8 @@ pub struct Workspace {
     pub(crate) check_pressed: bool,
     /// What was searched for lately, newest first.
     pub(crate) search_history: Vec<String>,
+    /// Searches the user chose to keep; the palette offers them first.
+    pub(crate) saved_searches: Vec<String>,
     /// The window title last given to Windows.
     shown_title: String,
     /// Whether Windows opens folders with this app; `None` until checked.
@@ -833,6 +835,7 @@ impl Workspace {
             check_boxes: false,
             check_pressed: false,
             search_history: Vec::new(),
+            saved_searches: Vec::new(),
             shown_title: String::new(),
             is_default_app: None,
             glides: Default::default(),
@@ -1240,6 +1243,22 @@ impl Workspace {
     fn commit_path(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.editing_path = false;
         self.clear_path_suggestions();
+        let typed = text.trim().trim_matches('"');
+        if typed.get(..6).is_some_and(|start| start.eq_ignore_ascii_case("shell:")) {
+            // A shell name ("shell:Downloads"): the shell is asked on a background thread.
+            let (tx, name) = (self.ops_tx.clone(), typed.to_string());
+            cx.background_executor()
+                .spawn(async move {
+                    let msg = match bolt_core::places::shell_folder(&name) {
+                        Some(path) => OpMsg::Go(path),
+                        None => OpMsg::Notice(format!("\u{201C}{name}\u{201D} is not a folder Windows knows")),
+                    };
+                    let _ = tx.send(msg).await;
+                })
+                .detach();
+            self.focus_list(window, cx);
+            return cx.notify();
+        }
         match bolt_core::path::parse_user_path(text) {
             Some(path) => self.navigate(path, window, cx),
             None => self.set_notice(format!("\u{201C}{}\u{201D} is not a full path", text.trim()), cx),
@@ -1672,6 +1691,10 @@ impl Workspace {
             ViewMode::Grid => (
                 theme::tile(theme::TILE_WIDTH, self.icon_size),
                 theme::tile(theme::TILE_HEIGHT, self.icon_size),
+            ),
+            ViewMode::Gallery => (
+                theme::tile(theme::TILE_WIDTH, theme::GALLERY_PERCENT),
+                theme::tile(theme::TILE_HEIGHT, theme::GALLERY_PERCENT),
             ),
             ViewMode::Compact => (theme::COMPACT_WIDTH, self.row_height()),
             ViewMode::Tiles => (theme::TILES_WIDTH, theme::TILES_HEIGHT),

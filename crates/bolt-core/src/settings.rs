@@ -155,7 +155,7 @@ pub fn load(file: &Path) -> Settings {
             "view"
                 if matches!(
                     value.trim(),
-                    "list" | "grid" | "columns" | "compact" | "tiles" | "content"
+                    "list" | "grid" | "columns" | "compact" | "tiles" | "content" | "gallery"
                 ) =>
             {
                 settings.view = value.trim().into()

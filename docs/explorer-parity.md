@@ -33,13 +33,13 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | Breadcrumb dropdown to jump to sibling folders | Yes | click the arrow between two folders; right-click a folder for its menu |
 | Type a path (Ctrl+L, Alt+D, F4) | Yes | |
 | Path autocomplete while typing | Yes | folders under the path bar; Up/Down choose, Tab completes and goes a level deeper |
-| Environment variables / shell: paths in the path bar | Partial | %VAR% and ~ yes; shell: no |
+| Environment variables / shell: paths in the path bar | Yes | %VAR%, ~ and shell: names (seen: shell:Fonts) |
 | Refresh (F5, Ctrl+R) | Yes | |
 | Home page with Recent and Favourites | Yes | sidebar Home: drives with free space, pinned, recent |
 | This PC view (drives as tiles) | Yes | on the Home page |
 | Network locations browsing | Partial | UNC paths open; no Network browser |
 | Recycle Bin as a folder | Yes | sidebar Recycle Bin: list, restore, delete permanently and empty (both ask first); click a heading to sort, the filter box filters by name. Sorting and filtering not seen with items in the bin |
-| Gallery | No | |
+| Gallery | Partial | View > Gallery: every item at one large size with picture thumbnails (seen on screen). Not Explorer's photo collection across folders | |
 | Open folder from another app (default file manager) | Yes | |
 | "Show in folder" selects the file | Yes | new today |
 | Win+E | Yes | while the app is running |
@@ -97,16 +97,16 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | Drag out to / in from other apps | Partial | in: yes; out: not checked |
 | Progress window with pause, cancel, speed | Partial | progress and cancel; no pause or speed graph |
 | Conflict dialog (replace / skip / keep both) | Yes | Windows' own dialog |
-| Compress to ZIP / 7z / TAR, Extract all | Partial | ZIP out; ZIP, TAR, GZ, 7z in, always into a new folder; no 7z/TAR out, no password |
+| Compress to ZIP / 7z / TAR, Extract all | Partial | ZIP, 7z, TAR, TAR.GZ out (7z made on screen; all four round-trip in tests); ZIP, TAR, GZ, 7z in, always into a new folder; no password | |
 | Browse inside a ZIP like a folder | Yes | a .zip opens like a folder (read-only): browse, open a file (a copy is unpacked to the temp folder), Extract the selection or everything into a new folder beside it. Seen on screen. No copy, drag-out or editing inside; other archive types still only extract |
 | Properties (Alt+Enter) | Yes | |
 | Share, Send to | Partial | through "More options" |
 | Pin to Quick access / sidebar | Yes | |
 | Pin to Start, Add to Favourites | Partial | through "More options" |
 | Open in Terminal | Yes | folder menu and Ctrl+`; also Open in VS Code |
-| Set as desktop background, Rotate, Print | Partial | through "More options" |
-| Mount / eject ISO, eject USB, format, BitLocker | Partial | through "More options" on a drive; not checked |
-| Map network drive | No | |
+| Set as desktop background, Rotate, Print | Partial | item menu > Print and picture tools. Rotate right seen on a test picture; Print and Set as desktop background not clicked in a test | |
+| Mount / eject ISO, eject USB, format, BitLocker | Partial | Eject in the sidebar menu of a removable or disc drive (not tried: no such drive in tests); the rest through "More options" | |
+| Map network drive | Partial | palette: Map network drive / Disconnect network drive open Windows' own windows; a network drive's sidebar menu has Disconnect. Not opened in a test | |
 | OneDrive status icons, Free up space / Always keep | Partial | cloud icon; actions through "More options" |
 
 ## 6. Context menu
@@ -129,7 +129,7 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | Search everywhere | Yes | Ctrl+K, instant index |
 | Search file contents | Partial | Ctrl+K, then `content:words`: text files in the current folder and its subfolders, with the matching line; not PDF or Office text, not across the whole drive, no index |
 | Filters: kind:, date:, size: | Yes | in Ctrl+K: `ext:pdf,docx`, `kind:folder`/`kind:file`, `size:>10mb`/`size:<1kb`, `date:today/week/month/year`; no date ranges or exact dates |
-| Search history, saved searches | Partial | the last searches that led to a file or folder are offered when the palette opens (seen with a seeded list); cleared with recent folders in Settings. No saved searches; not shared between open windows |
+| Search history, saved searches | Yes | recent searches are offered when the palette opens; "Save this search" at the end of the results keeps one (shown first, with a star). Seen with seeded lists; the save entry itself was not clicked in a test | |
 
 ## 8. Preview and details
 

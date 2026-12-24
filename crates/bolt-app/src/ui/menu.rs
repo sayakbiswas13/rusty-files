@@ -49,6 +49,16 @@ pub enum MenuCmd {
     Duplicate,
     Compress,
     Extract,
+    CompressMenu,
+    /// Print and picture actions for the selected file.
+    ActionsMenu,
+    CompressAs(&'static str),
+    /// Run a shell verb on the selected item.
+    Verb(&'static str),
+    /// Run a shell verb on a place.
+    VerbOn(std::path::PathBuf, &'static str),
+    /// Windows' map (false) or disconnect (true) network drive window.
+    NetDrive(bool),
     /// Inside an archive: unpack the selection, or (true) everything shown.
     ZipExtract(bool),
     Checksum,
