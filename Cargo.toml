@@ -1,0 +1,28 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+gpui-kit = "=1.1.0"
+windows = "=0.62.2"
+bolt-core = { path = "crates/bolt-core" }
+bolt-index = { path = "crates/bolt-index" }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = "line-tables-only"
+
+# Optimised but quick to rebuild: for measuring while iterating. Final numbers use `release`.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true

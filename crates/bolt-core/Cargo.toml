@@ -1,0 +1,36 @@
+[package]
+name = "bolt-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Shell_Common",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Time",
+    "Win32_System_Registry",
+    "Win32_System_IO",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_Ole",
+    "Win32_System_Variant",
+    "Win32_UI_Controls",
+    "Data_Pdf",
+    "Foundation",
+    "Storage",
+    "Storage_Streams",
+] }
+
+windows-core = "=0.62.2"
+
+[dev-dependencies]
+tempfile = "3"

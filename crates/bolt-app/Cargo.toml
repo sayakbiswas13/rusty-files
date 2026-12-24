@@ -1,0 +1,33 @@
+[package]
+name = "bolt-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "rusty-files"
+path = "src/main.rs"
+
+[build-dependencies]
+winresource = "0.1.34"
+
+[dependencies]
+gpui-kit.workspace = true
+bolt-core.workspace = true
+bolt-index.workspace = true
+# Same version GPUI uses; only for handing it pixels (menu icons from other apps).
+image = { version = "0.25", default-features = false }
+async-channel = "2"
+raw-window-handle = "0.6"
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_System_Threading",
+    "Win32_System_SystemInformation",
+    "Win32_UI_WindowsAndMessaging",
+] }
