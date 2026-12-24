@@ -7,6 +7,8 @@ use std::borrow::Cow;
 gpui_kit::assets::icon_assets!(
     BoltIcons,
     [
+        Pause,
+        Volume2,
         Folder,
         AppWindow,
         FolderSymlink,
@@ -135,6 +137,8 @@ pub const WALLPAPER: &str = "icons/wallpaper.svg";
 pub const STAR: &str = "icons/star.svg";
 pub const TAG: &str = "icons/tag.svg";
 pub const PLAY: &str = "icons/play.svg";
+pub const PAUSE: &str = "icons/pause.svg";
+pub const VOLUME: &str = "icons/volume-2.svg";
 pub const VIEW_COMPACT: &str = "icons/table-of-contents.svg";
 pub const VIEW_TILES: &str = "icons/layout-list.svg";
 pub const VIEW_CONTENT: &str = "icons/rows-3.svg";

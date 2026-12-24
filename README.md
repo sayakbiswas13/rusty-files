@@ -124,8 +124,7 @@ the copy you built (it looks in `%USERPROFILE%\.bolt-target\release`, or pass `-
   never been installed or run end to end. Without it the index is built by a normal scan.
 - Not tested at 150–200% display scaling or on mixed-DPI monitors.
 - Shortcuts that use Ctrl, Shift or Alt are bound but were not pressed by the automated tests.
-- Missing compared with Explorer: video and audio play in a separate small player window rather than inside the
-  preview panel, and only Dimensions and Authors exist as extra property columns.
+- Missing compared with Explorer: only Dimensions and Authors exist as extra property columns.
   See [docs/explorer-parity.md](docs/explorer-parity.md).
 - Windows 11 only. Replacing Win+E relies on behaviour found by experiment on one Windows build.
 

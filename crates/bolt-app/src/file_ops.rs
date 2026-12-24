@@ -788,15 +788,36 @@ impl Workspace {
     }
 
     /// Packs the selection into a new ZIP beside it.
-    /// Plays a video or audio file in the player window.
-    pub(crate) fn play_media(&mut self, path: PathBuf) {
-        let video = path
-            .extension()
-            .is_some_and(|ext| theme::VIDEO_TYPES.contains(&ext.to_string_lossy().to_ascii_lowercase().as_str()));
+    /// Plays a video or audio file inside the preview panel, opening the panel if it is closed.
+    pub(crate) fn play_media(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let tx = self.ops_tx.clone();
-        bolt_core::player::play(path, self.hwnd, video, move |error| {
+        bolt_core::player::place(None);
+        bolt_core::player::play(path.clone(), self.hwnd, move |error| {
             let _ = tx.send_blocking(OpMsg::Notice(error));
         });
+        self.playing = Some(path);
+        self.preview_open = true;
+        self.player_tick = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(theme::PLAYER_TICK).await;
+                let playing = this.update(cx, |this, cx| {
+                    cx.notify();
+                    this.playing.is_some()
+                });
+                if !matches!(playing, Ok(true)) {
+                    break;
+                }
+            }
+        }));
+        cx.notify();
+    }
+
+    /// Stops whatever is playing in the preview panel.
+    pub(crate) fn stop_media(&mut self, cx: &mut Context<Self>) {
+        if self.playing.take().is_some() {
+            bolt_core::player::stop();
+            cx.notify();
+        }
     }
 
     /// Reads dimensions and authors for the files of a tab, when a column that shows them is on.
@@ -1913,7 +1934,7 @@ impl Workspace {
             }
             C::Play => {
                 if let Some(path) = self.selected_paths().into_iter().next() {
-                    self.play_media(path);
+                    self.play_media(path, cx);
                 }
             }
             C::Verb(verb) => {

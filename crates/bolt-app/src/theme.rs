@@ -658,5 +658,10 @@ pub const PROPS_TYPES: [&str; 26] = [
 pub const PROPS_MAX: usize = 20_000;
 /// How often read values are handed to the list.
 pub const PROPS_BATCH: Duration = Duration::from_millis(150);
+/// How often the seek bar catches up with the player.
+pub const PLAYER_TICK: Duration = Duration::from_millis(200);
+/// Height of the area that takes clicks around a player bar, and the width of the volume bar.
+pub const PLAYER_HIT: Pixels = px(16.);
+pub const PLAYER_VOLUME_WIDTH: Pixels = px(96.);
 /// Media that plays with a picture; other media gets the small player.
 pub const VIDEO_TYPES: [&str; 9] = ["mp4", "mkv", "mov", "avi", "wmv", "webm", "m4v", "mpg", "mpeg"];

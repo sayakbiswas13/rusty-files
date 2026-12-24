@@ -78,6 +78,15 @@ impl Workspace {
     /// Starts loading text for the previewed item when it changes. Called from
     /// render; the read itself happens on a background thread.
     pub(crate) fn sync_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Playback belongs to the file the panel shows: another file, or no panel, ends it.
+        if let Some(playing) = &self.playing
+            && (!self.preview_open
+                || !bolt_core::player::active()
+                || self.preview_subject().map(|s| s.path).as_ref() != Some(playing))
+        {
+            self.playing = None;
+            bolt_core::player::stop();
+        }
         if !self.preview_open && !self.quick_look {
             return;
         }
@@ -213,14 +222,24 @@ impl Workspace {
                 .w_full()
                 .px(theme::S3)
                 .child(
-                    img(picture)
+                    div()
+                        .relative()
                         .w_full()
-                        .h(art_size)
-                        .rounded(theme::RADIUS_INNER)
-                        // A hairline frame, so a picture the colour of the panel still has an edge.
-                        .border(theme::BORDER)
-                        .border_color(t.border)
-                        .object_fit(ObjectFit::Contain),
+                        .child(
+                            img(picture)
+                                .w_full()
+                                .h(art_size)
+                                .rounded(theme::RADIUS_INNER)
+                                // A hairline frame, so a picture the colour of the panel still has an edge.
+                                .border(theme::BORDER)
+                                .border_color(t.border)
+                                .object_fit(ObjectFit::Contain),
+                        )
+                        .children(
+                            (art_size == theme::PREVIEW_ART)
+                                .then(|| self.player_probe(subject))
+                                .flatten(),
+                        ),
                 )
                 .into_any_element()
         } else if let Some(text) = view.text {
@@ -308,6 +327,158 @@ impl Workspace {
         self.preview_icon(subject, art_size.min(theme::PREVIEW_ART), None, t)
     }
 
+    /// Pause, seek bar with times, and volume, for the file playing in the panel.
+    fn player_controls(&self, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let status = bolt_core::player::status();
+        let clock = |ms: i64| format!("{}:{:02}", ms / 60_000, ms / 1000 % 60);
+        let played = if status.duration_ms > 0 {
+            (status.position_ms as f32 / status.duration_ms as f32).clamp(0., 1.)
+        } else {
+            0.
+        };
+        // One bar: a thin track with an accent fill, inside a taller area that takes the press or drag.
+        let bar = |ix: usize, label: &'static str, filled: f32, cx: &mut Context<Self>| {
+            let painted = self.player_bars[ix].clone();
+            let apply = move |this: &mut Self, x: Pixels, cx: &mut Context<Self>| {
+                let bounds = this.player_bars[ix].get();
+                if bounds.size.width <= px(0.) {
+                    return;
+                }
+                let part = ((x - bounds.origin.x) / bounds.size.width).clamp(0., 1.);
+                if ix == 0 {
+                    let length = bolt_core::player::status().duration_ms;
+                    bolt_core::player::seek_to((length as f32 * part) as i64);
+                } else {
+                    bolt_core::player::set_volume((part * 100.).round() as i64);
+                }
+                cx.notify();
+            };
+            div()
+                .id(("player-bar", ix))
+                .h(theme::PLAYER_HIT)
+                .flex()
+                .items_center()
+                .cursor_pointer()
+                .role(Role::Slider)
+                .aria_label(label)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, event: &MouseDownEvent, _, cx| apply(this, event.position.x, cx)),
+                )
+                .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
+                    if event.pressed_button == Some(MouseButton::Left) {
+                        apply(this, event.position.x, cx);
+                    }
+                }))
+                .child(
+                    div()
+                        .relative()
+                        .w_full()
+                        .h(theme::S1)
+                        .rounded_full()
+                        .bg(t.border_strong)
+                        .child(div().h_full().w(relative(filled)).rounded_full().bg(t.accent))
+                        .child(
+                            canvas(move |bounds, _, _| painted.set(bounds), |_, _, _, _| {})
+                                .absolute()
+                                .inset_0(),
+                        ),
+                )
+        };
+        let hover = t.hover;
+        let small = |text: String| {
+            div()
+                .flex_none()
+                .text_size(theme::TEXT_SMALL)
+                .text_color(t.text_secondary)
+                .child(text)
+        };
+        div()
+            .flex()
+            .flex_col()
+            .w_full()
+            .gap(theme::S2)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .w_full()
+                    .gap(theme::S2)
+                    .child(
+                        div()
+                            .id("player-pause")
+                            .flex_none()
+                            .p(theme::S1)
+                            .rounded(theme::RADIUS_INNER)
+                            .cursor_pointer()
+                            .role(Role::Button)
+                            .aria_label(if status.paused { "Play" } else { "Pause" })
+                            .hover(move |s| s.bg(hover))
+                            .on_click(cx.listener(|_, _, _, cx| {
+                                bolt_core::player::toggle();
+                                cx.notify();
+                            }))
+                            .child(super::icon(
+                                if status.paused { icons::PLAY } else { icons::PAUSE },
+                                t.text,
+                            )),
+                    )
+                    .child(bar(0, "Position", played, cx).flex_1())
+                    .child(small(format!(
+                        "{} / {}",
+                        clock(status.position_ms),
+                        clock(status.duration_ms)
+                    ))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .w_full()
+                    .justify_center()
+                    .gap(theme::S2)
+                    .child(super::icon(icons::VOLUME, t.text_secondary))
+                    .child(bar(1, "Volume", status.volume as f32 / 100., cx).w(theme::PLAYER_VOLUME_WIDTH))
+                    .child(small(format!("{}%", status.volume))),
+            )
+    }
+
+    /// While `subject` is playing: an invisible layer over its picture that tells the player where to draw.
+    /// Sound-only files get no picture, and neither does anything while a menu or dialog could cover it
+    /// (the player's picture is a child window, which always draws above the app's own drawing).
+    fn player_probe(&self, subject: &Subject) -> Option<impl IntoElement + use<>> {
+        if self.playing.as_ref() != Some(&subject.path) {
+            return None;
+        }
+        let video = subject
+            .path
+            .extension()
+            .is_some_and(|ext| theme::VIDEO_TYPES.contains(&ext.to_string_lossy().to_ascii_lowercase().as_str()));
+        let covered = self.menu.is_some() || self.dialog.is_some() || self.palette.is_some() || self.quick_look;
+        Some(
+            canvas(
+                move |bounds, window, _| {
+                    if !video || covered {
+                        return bolt_core::player::place(None);
+                    }
+                    // Never outside the panel: a squeezed panel clips its picture, and so must the player.
+                    let bounds = bounds.intersect(&window.content_mask().bounds);
+                    let scale = window.scale_factor();
+                    let px = |value: Pixels| (f32::from(value) * scale).round() as i32;
+                    bolt_core::player::place(Some((
+                        px(bounds.origin.x),
+                        px(bounds.origin.y),
+                        px(bounds.size.width),
+                        px(bounds.size.height),
+                    )));
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0(),
+        )
+    }
+
     fn preview_details(&self, subject: &Subject, t: &Theme) -> Div {
         let line = |label: &'static str, value: String| {
             div()
@@ -374,6 +545,9 @@ impl Workspace {
                     div().child(self.preview_body(&subject, false, t)),
                     t,
                 ))
+                .when(self.playing.as_ref() == Some(&subject.path), |panel| {
+                    panel.child(self.player_controls(t, cx))
+                })
                 .child(
                     div()
                         .w_full()
@@ -386,6 +560,7 @@ impl Workspace {
                 .child(self.preview_details(&subject, t))
                 .when(subject.rich == Some(bolt_core::rich::Kind::Media), |panel| {
                     let (path, hover, pressed) = (subject.path.clone(), t.hover, t.pressed);
+                    let playing = self.playing.as_ref() == Some(&path);
                     panel.child(
                         div()
                             .id("preview-play")
@@ -402,9 +577,15 @@ impl Workspace {
                             .aria_label("Play")
                             .hover(move |s| s.bg(hover))
                             .active(move |s| s.bg(pressed))
-                            .on_click(cx.listener(move |this, _, _, _| this.play_media(path.clone())))
-                            .child(super::icon(icons::PLAY, t.text))
-                            .child("Play"),
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if this.playing.as_ref() == Some(&path) {
+                                    this.stop_media(cx);
+                                } else {
+                                    this.play_media(path.clone(), cx);
+                                }
+                            }))
+                            .child(super::icon(if playing { icons::CLOSE } else { icons::PLAY }, t.text))
+                            .child(if playing { "Stop" } else { "Play" }),
                     )
                 }),
             None => panel.child(super::state_message(

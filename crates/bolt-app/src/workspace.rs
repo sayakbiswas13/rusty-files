@@ -389,6 +389,12 @@ pub struct Workspace {
     _search_task: Task<()>,
     pub preview_open: bool,
     pub quick_look: bool,
+    /// The file playing in the preview panel.
+    pub playing: Option<PathBuf>,
+    /// Where the seek and volume bars were painted, for turning a press into a value.
+    pub player_bars: [std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>; 2],
+    /// Redraws the seek bar while something plays.
+    pub player_tick: Option<Task<()>>,
     pub(crate) preview_text: Option<crate::ui::preview::PreviewText>,
     pub(crate) preview_rich: Option<crate::ui::preview::PreviewRich>,
     /// Same, for a drop taken by a sidebar entry rather than the sidebar itself.
@@ -857,6 +863,9 @@ impl Workspace {
             _search_task: search_task,
             preview_open: false,
             quick_look: false,
+            playing: None,
+            player_bars: Default::default(),
+            player_tick: None,
             preview_text: None,
             preview_rich: None,
             pin_drop_taken: false,

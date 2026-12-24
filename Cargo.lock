@@ -745,7 +745,7 @@ dependencies = [
 
 [[package]]
 name = "bolt-app"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "async-channel",
  "bolt-core",
@@ -759,7 +759,7 @@ dependencies = [
 
 [[package]]
 name = "bolt-bench"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "bolt-core",
  "tempfile",
@@ -767,7 +767,7 @@ dependencies = [
 
 [[package]]
 name = "bolt-core"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "tempfile",
  "windows 0.62.2",
@@ -776,7 +776,7 @@ dependencies = [
 
 [[package]]
 name = "bolt-index"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "tempfile",
  "windows 0.62.2",
@@ -784,7 +784,7 @@ dependencies = [
 
 [[package]]
 name = "bolt-service"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "bolt-index",
  "tempfile",

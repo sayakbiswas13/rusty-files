@@ -304,8 +304,13 @@ not done or not verified. Things worth knowing before changing code:
   `IFilter`. `LoadIFilter` fails for Windows' PDF filter, so `stream_filter` creates it and loads from a stream.
 - Back/forward history is saved with the session (`tab-history.txt`, `theme::HISTORY_KEPT` per tab) and applied in
   `apply_saved` from `Workspace::pending_history`. Redo is `file_ops::Redo` (moves/renames, or copies into one folder).
-- Player: `bolt_core::player` (MFPlay in its own Win32 window and thread, one at a time; `Workspace::play_media`).
-  `RUSTY_FILES_PLAYER_MUTED` silences it: **set it in any test that plays media**.
+- Player: `bolt_core::player` (MFPlay on its own thread, drawing into a child window of the app's HWND, one at a
+  time). The preview panel's `player_probe` canvas calls `player::place` each frame with the picture's device-pixel
+  rectangle (clipped to the content mask), or `None` while a menu, dialog, palette or quick look could cover it: the
+  child window always draws above GPUI's own drawing. `Workspace::playing` is the file; `sync_preview` stops it when
+  the panel closes or shows another file. `RUSTY_FILES_PLAYER_MUTED` silences it: **set it in any test that plays media**.
+  Controls (`player_controls`) read `player::status()` (atomics the player's timer fills) and post `seek_to`,
+  `set_volume`, `toggle`; `Workspace::player_tick` redraws them every `theme::PLAYER_TICK` while playing.
 - Archive passwords: `archive::compress_with` / `extract_with` pass `--passphrase` to `tar.exe` (visible to the
   user's other processes while it runs); `needs_password` reads the ZIP directory's encryption flag. The password
   boxes are `Dialog::ArchivePassword` / `NewPassword`; `open_dialog` masks the shared input for them.
