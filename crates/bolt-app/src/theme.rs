@@ -585,3 +585,9 @@ pub const NEW_FILE_KINDS: [(&str, &str); 7] = [
     ("Python script", "New script.py"),
     ("PowerShell script", "New script.ps1"),
 ];
+
+/// Side of a row's check box.
+pub const CHECK_SIZE: Pixels = px(16.);
+/// How many past searches are kept and offered.
+pub const SEARCH_HISTORY_KEPT: usize = 20;
+pub const SEARCH_HISTORY_SHOWN: usize = 6;

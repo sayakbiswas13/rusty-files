@@ -50,6 +50,8 @@ pub enum MenuCmd {
     Compress,
     Extract,
     Checksum,
+    OpenWith,
+    CreateShortcut,
     /// Opens the folder being shown in a terminal, or in VS Code.
     Terminal,
     Code,

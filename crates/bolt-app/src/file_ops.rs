@@ -863,6 +863,24 @@ impl Workspace {
             .detach();
     }
 
+    /// Makes a shortcut beside each selected item.
+    pub(crate) fn create_shortcuts(&mut self, cx: &mut Context<Self>) {
+        let (sources, dest_dir, tx) = (self.selected_paths(), self.tab().path.clone(), self.ops_tx.clone());
+        cx.background_executor()
+            .spawn(async move {
+                let made = sources
+                    .iter()
+                    .filter(|source| bolt_core::shortcut::create(source, &dest_dir).is_ok())
+                    .count();
+                let text = match sources.len() - made {
+                    0 => format!("Made {}", count_of(made, "shortcut")),
+                    failed => format!("Made {}; {failed} failed", count_of(made, "shortcut")),
+                };
+                let _ = tx.send(OpMsg::Notice(text)).await;
+            })
+            .detach();
+    }
+
     /// Tab in the rename box: keeps this name and starts renaming the item below.
     pub(crate) fn rename_next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !matches!(self.dialog, Some(Dialog::Rename { .. })) {
@@ -1023,7 +1041,9 @@ impl Workspace {
                 items.push(item(I::COPY, "Copy name", "", C::CopyName));
                 if single && !folder {
                     items.push(item(I::HASH, "Copy SHA-256", "", C::Checksum));
+                    items.push(item(I::OPEN, "Open with\u{2026}", "", C::OpenWith).divider());
                 }
+                items.push(item(I::FILE_LINK, "Create shortcut", "", C::CreateShortcut));
                 if single {
                     items.push(item(I::PROPERTIES, "Properties", "Alt+Enter", C::Properties).divider());
                 }
@@ -1238,6 +1258,15 @@ impl Workspace {
             C::NewFolder => self.new_folder(window, cx),
             C::NewOf(name) => self.new_file_named(name, window, cx),
             C::PasteShortcut => self.paste_shortcut(cx),
+            C::OpenWith => {
+                if let Some(path) = self.selected_paths().into_iter().next() {
+                    let tx = self.ops_tx.clone();
+                    bolt_core::shell::open_with_chooser(path, move |error| {
+                        let _ = tx.send_blocking(OpMsg::Notice(format!("Couldn\u{2019}t show Open with: {error}")));
+                    });
+                }
+            }
+            C::CreateShortcut => self.create_shortcuts(cx),
             C::CopyPath => self.copy_path(cx),
             C::InvertSelection => self.invert_selection(cx),
             C::CopyName => self.copy_name(cx),

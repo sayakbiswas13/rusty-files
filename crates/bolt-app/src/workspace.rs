@@ -348,6 +348,11 @@ pub struct Workspace {
     pub(crate) tray_on_close: bool,
     pub(crate) status_bar: bool,
     pub(crate) full_path_title: bool,
+    pub(crate) check_boxes: bool,
+    /// A row's check box took the press that is being handled.
+    pub(crate) check_pressed: bool,
+    /// What was searched for lately, newest first.
+    pub(crate) search_history: Vec<String>,
     /// The window title last given to Windows.
     shown_title: String,
     /// Whether Windows opens folders with this app; `None` until checked.
@@ -794,6 +799,9 @@ impl Workspace {
             tray_on_close: true,
             status_bar: true,
             full_path_title: false,
+            check_boxes: false,
+            check_pressed: false,
+            search_history: Vec::new(),
             shown_title: String::new(),
             is_default_app: None,
             glides: Default::default(),

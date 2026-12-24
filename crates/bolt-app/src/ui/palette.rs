@@ -95,6 +95,8 @@ pub enum PaletteTarget {
     Action(PaletteAction),
     Folder(PathBuf),
     File(PathBuf),
+    /// A past search: choosing it types it again.
+    Query(String),
 }
 
 #[derive(Clone)]
@@ -167,6 +169,16 @@ impl Workspace {
             palette.own = 0;
         }
         let mut items: Vec<PaletteItem> = Vec::new();
+        if needle.is_empty() {
+            for past in self.search_history.iter().take(theme::SEARCH_HISTORY_SHOWN) {
+                items.push(PaletteItem {
+                    glyph: icons::RECENT,
+                    title: past.clone().into(),
+                    detail: "Recent search".into(),
+                    target: PaletteTarget::Query(past.clone()),
+                });
+            }
+        }
         for place in self.places.iter().filter(|p| p.name.to_lowercase().contains(&needle)) {
             items.push(PaletteItem {
                 glyph: icons::FOLDER,
@@ -363,8 +375,20 @@ impl Workspace {
         let Some(item) = palette.items.get(ix.unwrap_or(palette.active)).cloned() else {
             return;
         };
+        if let PaletteTarget::Query(past) = &item.target {
+            let past = past.clone();
+            self.palette_input
+                .update(cx, |input, cx| input.set_value(past.clone(), window, cx));
+            return self.palette_query(past, cx);
+        }
+        // A search that found what was wanted is worth offering again.
+        if matches!(item.target, PaletteTarget::File(_) | PaletteTarget::Folder(_)) {
+            let query = palette.query.clone();
+            self.remember_search(&query, cx);
+        }
         self.close_palette(window, cx);
         match item.target {
+            PaletteTarget::Query(_) => {}
             PaletteTarget::Folder(path) => self.navigate(path, window, cx),
             PaletteTarget::File(path) if reveal => self.reveal_path(path, window, cx),
             PaletteTarget::File(path) => self.open_file(path),

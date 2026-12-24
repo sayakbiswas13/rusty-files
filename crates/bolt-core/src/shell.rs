@@ -55,8 +55,19 @@ fn open_blocking(path: &Path) -> Result<(), String> {
 
 /// Opens the Windows Properties window for a file or folder.
 pub fn show_properties(path: PathBuf, on_error: impl FnOnce(String) + Send + 'static) {
+    invoke_verb(path, windows::core::w!("properties"), on_error)
+}
+
+/// Shows Windows' "Open with" chooser for a file.
+pub fn open_with_chooser(path: PathBuf, on_error: impl FnOnce(String) + Send + 'static) {
+    invoke_verb(path, windows::core::w!("openas"), on_error)
+}
+
+fn invoke_verb(path: PathBuf, verb: PCWSTR, on_error: impl FnOnce(String) + Send + 'static) {
+    // A static wide string: its address is safe to carry to the worker thread.
+    let verb = verb.0 as usize;
     std::thread::Builder::new()
-        .name("bolt-shell-props".into())
+        .name("bolt-shell-verb".into())
         .spawn(move || {
             use std::os::windows::ffi::OsStrExt;
             let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
@@ -67,7 +78,7 @@ pub fn show_properties(path: PathBuf, on_error: impl FnOnce(String) + Send + 'st
                 let mut info = SHELLEXECUTEINFOW {
                     cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
                     fMask: SEE_MASK_INVOKEIDLIST,
-                    lpVerb: windows::core::w!("properties"),
+                    lpVerb: PCWSTR(verb as *const u16),
                     lpFile: PCWSTR(wide.as_ptr()),
                     nShow: SW_SHOWNORMAL.0,
                     ..Default::default()

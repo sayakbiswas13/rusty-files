@@ -35,6 +35,8 @@ pub struct Settings {
     pub status_bar: bool,
     /// The window's title (taskbar, Alt+Tab) is the folder's full path, not just its name.
     pub full_path_title: bool,
+    /// A box at the start of each row of the details list; clicking it adds or removes the item.
+    pub check_boxes: bool,
 }
 
 impl Default for Settings {
@@ -57,6 +59,7 @@ impl Default for Settings {
             tray_on_close: true,
             status_bar: true,
             full_path_title: false,
+            check_boxes: false,
         }
     }
 }
@@ -128,6 +131,7 @@ pub fn load(file: &Path) -> Settings {
             "tray_on_close" => settings.tray_on_close = on,
             "status_bar" => settings.status_bar = on,
             "full_path_title" => settings.full_path_title = on,
+            "check_boxes" => settings.check_boxes = on,
             "columns_shown" => {
                 let shown: Vec<bool> = value.split(',').map(|v| v.trim() == "true").collect();
                 if let Ok(shown) = <[bool; 3]>::try_from(shown) {
@@ -157,7 +161,7 @@ pub fn load(file: &Path) -> Settings {
 
 pub fn save(file: &Path, s: &Settings) -> std::io::Result<()> {
     let text = format!(
-        "show_hidden={}\nrestore_tabs={}\nsidebar_open={}\npreview_open={}\nview={}\ntheme={}\nicon_size={}\nshow_extensions={}\ncolumns={},{},{}\ncolumns_shown={},{},{}\nsingle_click={}\ncompact={}\nstart_home={}\nnew_tab_home={}\ntray_on_close={}\nstatus_bar={}\nfull_path_title={}\n",
+        "show_hidden={}\nrestore_tabs={}\nsidebar_open={}\npreview_open={}\nview={}\ntheme={}\nicon_size={}\nshow_extensions={}\ncolumns={},{},{}\ncolumns_shown={},{},{}\nsingle_click={}\ncompact={}\nstart_home={}\nnew_tab_home={}\ntray_on_close={}\nstatus_bar={}\nfull_path_title={}\ncheck_boxes={}\n",
         s.show_hidden,
         s.restore_tabs,
         s.sidebar_open,
@@ -178,7 +182,8 @@ pub fn save(file: &Path, s: &Settings) -> std::io::Result<()> {
         s.new_tab_home,
         s.tray_on_close,
         s.status_bar,
-        s.full_path_title
+        s.full_path_title,
+        s.check_boxes
     );
     write_atomically(file, &text)
 }
@@ -238,6 +243,7 @@ mod tests {
             tray_on_close: false,
             status_bar: false,
             full_path_title: true,
+            check_boxes: true,
         };
         save(&file, &wanted).unwrap();
         assert_eq!(load(&file), wanted);

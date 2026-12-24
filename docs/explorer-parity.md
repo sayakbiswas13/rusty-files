@@ -58,7 +58,7 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | Resize columns, auto-size (Ctrl+Plus) | Yes | drag a column's left edge; double-click it to fit the contents; Ctrl+Plus in the details list (or Fit all columns in the palette) fits every column. Widths are estimated from text length over the first 5,000 rows; saved |
 | Show / hide hidden items | Yes | Ctrl+H |
 | Show / hide file name extensions | Yes | Settings; not checked on screen |
-| Item check boxes | No | |
+| Item check boxes | Yes | Settings: a box on each row of the details list adds or removes that item. Seen on screen. Not in the grid or columns views |
 | Per-folder view memory | Yes | view and sort are remembered per folder; not checked across a restart |
 | Folders first | Yes | |
 | Empty space on the right of the list to click or right-click | Yes | new |
@@ -80,7 +80,7 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | Explorer feature | Rusty Files | Notes |
 |---|---|---|
 | Open (Enter, double-click) | Yes | |
-| Open with… | Partial | through "More options" |
+| Open with… | Yes | item menu > Open with…: Windows' own chooser. The entry was not clicked in a test (it opens a system dialog) |
 | Cut / Copy / Paste (Ctrl+X/C/V) | Yes | real clipboard not checked end to end |
 | Paste shortcut | Yes | folder menu: a .lnk for each clipboard item, never replacing a file. The making of the shortcut is unit-tested; the menu entry was not clicked (it needs files on the real clipboard) |
 | Copy as path (Ctrl+Shift+C) | Yes | new |
@@ -92,7 +92,7 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | Redo (Ctrl+Y) | Partial | moves and renames only; not pressed in a test |
 | New folder (Ctrl+Shift+N) | Yes | |
 | New file (text document, etc.) | Yes | Ctrl+Alt+N, any name you type; new |
-| Create shortcut | Partial | through "More options" |
+| Create shortcut | Yes | item menu: a .lnk beside the item, never replacing a file. Seen: made in a temp folder |
 | Drag and drop inside the app, Ctrl to copy | Yes | not checked on screen |
 | Drag out to / in from other apps | Partial | in: yes; out: not checked |
 | Progress window with pause, cancel, speed | Partial | progress and cancel; no pause or speed graph |
@@ -129,7 +129,7 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | Search everywhere | Yes | Ctrl+K, instant index |
 | Search file contents | Partial | Ctrl+K, then `content:words`: text files in the current folder and its subfolders, with the matching line; not PDF or Office text, not across the whole drive, no index |
 | Filters: kind:, date:, size: | Yes | in Ctrl+K: `ext:pdf,docx`, `kind:folder`/`kind:file`, `size:>10mb`/`size:<1kb`, `date:today/week/month/year`; no date ranges or exact dates |
-| Search history, saved searches | No | |
+| Search history, saved searches | Partial | the last searches that led to a file or folder are offered when the palette opens (seen with a seeded list); cleared with recent folders in Settings. No saved searches; not shared between open windows |
 
 ## 8. Preview and details
 

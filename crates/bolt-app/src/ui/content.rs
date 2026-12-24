@@ -673,6 +673,42 @@ impl Workspace {
                 t.text_secondary
             };
 
+            // A box to add or remove this item without touching the rest of the selection.
+            let check = (details && self.check_boxes).then(|| {
+                div()
+                    .id(("check", row))
+                    .flex_none()
+                    .size(theme::CHECK_SIZE)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(theme::S1)
+                    .border(theme::BORDER)
+                    .border_color(if selected { t.accent } else { t.border_strong })
+                    .when(selected, |el| el.bg(t.accent))
+                    .text_size(theme::TEXT_CAPTION)
+                    .text_color(t.on_accent)
+                    .role(Role::CheckBox)
+                    .aria_label("Select")
+                    .when(selected, |el| el.child("\u{2713}"))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.item_pressed = true;
+                            // The row under the box must not also treat this as a press on itself.
+                            this.check_pressed = true;
+                            if this.active != tab_ix {
+                                this.activate_tab(tab_ix, window, cx);
+                            }
+                            let toggle = Modifiers {
+                                control: true,
+                                ..Modifiers::default()
+                            };
+                            this.row_pressed(row, toggle, window, cx);
+                        }),
+                    )
+            });
             let item = ItemInfo {
                 tab_ix,
                 row,
@@ -741,6 +777,7 @@ impl Workspace {
                                             .min_w_0()
                                             .items_center()
                                             .gap(theme::S2)
+                                            .children(check)
                                             .child(
                                                 icon(glyph, if dim { t.dimmed(glyph_color) } else { glyph_color })
                                                     .flex_none(),
@@ -914,6 +951,9 @@ impl Workspace {
             MouseButton::Left,
             cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                 this.item_pressed = true;
+                if std::mem::take(&mut this.check_pressed) {
+                    return;
+                }
                 let plain = !event.modifiers.shift && !event.modifiers.control;
                 if event.click_count >= 2 {
                     this.open_row(row, window, cx);

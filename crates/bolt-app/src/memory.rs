@@ -11,6 +11,7 @@ use std::path::PathBuf;
 
 const VIEWS_FILE: &str = "folder-views.txt";
 const RECENT_FILE: &str = "recent-folders.txt";
+const SEARCHES_FILE: &str = "search-history.txt";
 
 fn view_name(mode: ViewMode) -> &'static str {
     match mode {
@@ -76,6 +77,7 @@ fn parse_view(line: &str) -> Option<(PathBuf, (ViewMode, SortSpec))> {
 pub struct Remembered {
     views: Vec<String>,
     recent: Vec<String>,
+    searches: Vec<String>,
 }
 
 pub fn read() -> Remembered {
@@ -87,6 +89,7 @@ pub fn read() -> Remembered {
     Remembered {
         views: lines(VIEWS_FILE),
         recent: lines(RECENT_FILE),
+        searches: lines(SEARCHES_FILE),
     }
 }
 
@@ -101,6 +104,33 @@ impl Workspace {
             }
         }
         self.recent_folders = recent;
+        if self.search_history.is_empty() {
+            self.search_history = remembered.searches;
+            self.search_history.truncate(theme::SEARCH_HISTORY_KEPT);
+        }
+    }
+
+    /// Notes a search that led somewhere, newest first, and saves the list.
+    pub(crate) fn remember_search(&mut self, query: &str, cx: &mut Context<Self>) {
+        let query = query.trim();
+        if query.is_empty() || !self.settings_loaded {
+            return;
+        }
+        self.search_history.retain(|past| past != query);
+        self.search_history.insert(0, query.to_string());
+        self.search_history.truncate(theme::SEARCH_HISTORY_KEPT);
+        self.save_search_history(cx);
+    }
+
+    fn save_search_history(&self, cx: &mut Context<Self>) {
+        let lines = self.search_history.clone();
+        cx.background_executor()
+            .spawn(async move {
+                if let Some(file) = settings::config_file(SEARCHES_FILE) {
+                    let _ = settings::save_lines(&file, &lines);
+                }
+            })
+            .detach();
     }
 
     /// The view and sort the active tab's folder is shown with are now its own.
@@ -119,7 +149,9 @@ impl Workspace {
     pub(crate) fn clear_recent(&mut self, cx: &mut Context<Self>) {
         self.recent_folders.clear();
         self.save_memory(cx);
-        self.set_notice("Cleared recent folders".into(), cx);
+        self.search_history.clear();
+        self.save_search_history(cx);
+        self.set_notice("Cleared recent folders and searches".into(), cx);
         cx.notify();
     }
 

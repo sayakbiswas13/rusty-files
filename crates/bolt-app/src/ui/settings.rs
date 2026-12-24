@@ -19,6 +19,7 @@ enum Toggle {
     TrayOnClose,
     StatusBar,
     FullPath,
+    CheckBoxes,
 }
 
 /// One of a row of choices in Settings.
@@ -57,6 +58,7 @@ impl Workspace {
             tray_on_close: self.tray_on_close,
             status_bar: self.status_bar,
             full_path_title: self.full_path_title,
+            check_boxes: self.check_boxes,
             sidebar_open: self.sidebar_open,
             preview_open: self.preview_open,
             view: view_name(self.default_view).into(),
@@ -133,6 +135,7 @@ impl Workspace {
         self.tray_on_close = saved.tray_on_close;
         self.status_bar = saved.status_bar;
         self.full_path_title = saved.full_path_title;
+        self.check_boxes = saved.check_boxes;
         if !self.secondary {
             crate::resident::set_hide_on_close(self.tray_on_close);
         }
@@ -191,6 +194,7 @@ impl Workspace {
         self.tray_on_close = shared.tray_on_close;
         self.status_bar = shared.status_bar;
         self.full_path_title = shared.full_path_title;
+        self.check_boxes = shared.check_boxes;
         crate::resident::set_hide_on_close(self.tray_on_close);
         self.default_view = view_from_name(&shared.view);
         self.icon_size = shared.icon_size;
@@ -290,6 +294,7 @@ impl Workspace {
             Toggle::Compact => self.compact = !self.compact,
             Toggle::StatusBar => self.status_bar = !self.status_bar,
             Toggle::FullPath => self.full_path_title = !self.full_path_title,
+            Toggle::CheckBoxes => self.check_boxes = !self.check_boxes,
             Toggle::TrayOnClose => {
                 self.tray_on_close = !self.tray_on_close;
                 crate::resident::set_hide_on_close(self.tray_on_close);
@@ -508,6 +513,14 @@ impl Workspace {
                 cx,
             ))
             .child(row(
+                "set-checks",
+                "Item check boxes",
+                "A box at the start of each row in the details list, to pick several items with clicks.",
+                self.check_boxes,
+                Toggle::CheckBoxes,
+                cx,
+            ))
+            .child(row(
                 "set-sidebar",
                 "Show the sidebar",
                 "Also Ctrl+B.",
@@ -591,11 +604,11 @@ impl Workspace {
                     .gap(theme::S2)
                     .px(theme::S3)
                     .py(theme::S2)
-                    .child(
-                        div()
-                            .flex_1()
-                            .child(format!("Recent folders ({})", self.recent_folders.len())),
-                    )
+                    .child(div().flex_1().child(format!(
+                        "Recent folders ({}) and searches ({})",
+                        self.recent_folders.len(),
+                        self.search_history.len()
+                    )))
                     .child(
                         div()
                             .id("set-clear-recent")
@@ -606,7 +619,7 @@ impl Workspace {
                             .border_color(t.border_strong)
                             .cursor_pointer()
                             .role(Role::Button)
-                            .aria_label("Clear recent folders")
+                            .aria_label("Clear recent folders and searches")
                             .hover(move |s| s.bg(hover))
                             .on_click(cx.listener(|this, _, _, cx| this.clear_recent(cx)))
                             .child("Clear"),

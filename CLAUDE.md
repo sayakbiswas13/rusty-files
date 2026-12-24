@@ -272,6 +272,12 @@ not done or not verified. Things worth knowing before changing code:
 - "New" submenu entries are `theme::NEW_FILE_KINDS`; shortcuts come from `bolt_core::shortcut::create` (always an
   unused name). Tab in the rename box is `Workspace::rename_next`. The window title follows the active tab
   (`full_path_title` setting) and is set in `render` only when it changes.
+- Check boxes (`check_boxes` setting, details list only): the box sets `Workspace::check_pressed` so the row's own
+  press handler skips that press. Search history: `Workspace::search_history`, `memory.rs::remember_search`,
+  offered as `PaletteTarget::Query` when the palette's box is empty. Shell verbs go through `shell::invoke_verb`.
+- Releases: build with `--remap-path-prefix` so no local paths are in the binary, zip `rusty-files.exe` with
+  `scripts/install.ps1`, `scripts/uninstall.ps1`, `LICENSE` and `packaging/*`, and attach it with `gh release`.
+  Commits carry no Claude co-author line. Build folders are large (30 GB): clear them when a batch is done.
 - `BOLT_TEST_POSTED_POINTER=1` keeps posted (fake) pointer moves from being discarded as stale; tests only.
 
 ## Working rules
