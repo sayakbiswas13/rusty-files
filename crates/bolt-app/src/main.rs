@@ -42,6 +42,10 @@ fn main() {
         perf::mark("kit_init");
         workspace::bind_keys(cx);
 
+        // Yesterday's copies of files opened from inside archives, off the UI thread.
+        let _ = std::thread::Builder::new().name("unpack-clean".into()).spawn(|| {
+            bolt_core::zip::clean_unpacked(&bolt_core::zip::unpack_root(), theme::UNPACKED_KEPT);
+        });
         open_app_window(start, None, !tray, cx);
         perf::mark("open_window_returned");
         if !tray {

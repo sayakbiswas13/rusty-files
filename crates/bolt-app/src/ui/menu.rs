@@ -30,6 +30,8 @@ pub enum MenuCmd {
     /// Open the Sort by / View choices in place.
     SortMenu,
     ViewMenu,
+    /// Pictures from subfolders, on or off.
+    Deep,
     GroupMenu,
     GroupBy(Option<bolt_core::SortKey>),
     /// Show or hide the Date (0), Type (1) or Size (2) column.

@@ -262,10 +262,52 @@ pub fn list(archive: &Path, inner: &str, listing: &mut Listing) -> Result<(), St
 /// which must exist. `strip` leading folders are dropped from each unpacked path.
 /// `tar.exe` does not replace files that are already there (`-k`).
 pub fn extract_items(archive: &Path, items: &[String], strip: usize, dest: &Path) -> Result<(), String> {
+    extract_items_with(archive, items, strip, dest, None)
+}
+
+/// Whether any of `items` (or anything inside them) needs a password.
+pub fn items_encrypted(archive: &Path, items: &[String]) -> bool {
+    let Ok(entries) = read_entries(archive) else {
+        return false;
+    };
+    entries.iter().any(|entry| {
+        entry.encrypted
+            && items.iter().any(|item| {
+                let item = item.trim_end_matches('/');
+                entry.path == item || entry.path.strip_prefix(item).is_some_and(|rest| rest.starts_with('/'))
+            })
+    })
+}
+
+/// [`extract_items`] with the archive's password. The password is on `tar.exe`'s command line
+/// while it runs. A wrong one fails with "Wrong password" and leaves nothing behind.
+pub fn extract_items_with(
+    archive: &Path,
+    items: &[String],
+    strip: usize,
+    dest: &Path,
+    password: Option<&str>,
+) -> Result<(), String> {
     if items.iter().any(|item| !is_safe(item)) {
         return Err("That item cannot be unpacked".into());
     }
-    let output = Command::new(crate::archive::system_tool("tar.exe"))
+    // Where each item will land, for the ones that are not there yet.
+    let made: Vec<Option<PathBuf>> = items
+        .iter()
+        .map(|item| {
+            let name = item.trim_end_matches('/').split('/').skip(strip).collect::<PathBuf>();
+            let target = dest.join(name);
+            (target.starts_with(dest) && target != dest && !target.exists()).then_some(target)
+        })
+        .collect();
+    let mut tool = Command::new(crate::archive::system_tool("tar.exe"));
+    if let Some(password) = password {
+        if crate::archive::usable_password(password).is_err() {
+            return Err("Wrong password".into());
+        }
+        tool.arg("--passphrase").arg(password);
+    }
+    let output = tool
         .arg("-x")
         .arg("-k")
         .arg("-f")
@@ -280,6 +322,15 @@ pub fn extract_items(archive: &Path, items: &[String], strip: usize, dest: &Path
         .map_err(|error| error.to_string())?;
     if output.status.success() {
         Ok(())
+    } else if items_encrypted(archive, items) {
+        // The tool leaves files of rubbish behind when the password does not fit. Only what this
+        // call made is removed: a file that was already there was never touched (`-k`).
+        for left in made.into_iter().flatten() {
+            if std::fs::metadata(&left).is_ok_and(|meta| meta.is_file()) {
+                let _ = std::fs::remove_file(&left);
+            }
+        }
+        Err("Wrong password".into())
     } else {
         let text = String::from_utf8_lossy(&output.stderr);
         Err(text
@@ -291,9 +342,77 @@ pub fn extract_items(archive: &Path, items: &[String], strip: usize, dest: &Path
     }
 }
 
+/// The folder files opened from inside archives are unpacked into.
+pub fn unpack_root() -> PathBuf {
+    std::env::temp_dir().join("Rusty Files")
+}
+
+/// Removes this app's unpacked copies under `root` that are older than `older_than`: only folders
+/// named `zip-*`, directly inside `root`. Returns how many were removed.
+pub fn clean_unpacked(root: &Path, older_than: std::time::Duration) -> usize {
+    let Ok(folders) = std::fs::read_dir(root) else { return 0 };
+    let mut removed = 0;
+    for folder in folders.flatten() {
+        let path = folder.path();
+        let ours = folder.file_name().to_string_lossy().starts_with("zip-") && path.parent() == Some(root);
+        let Ok(meta) = folder.metadata() else { continue };
+        let old = meta
+            .modified()
+            .ok()
+            .and_then(|at| at.elapsed().ok())
+            .is_some_and(|age| age >= older_than);
+        // A real folder only: never follow a link out of the temp folder.
+        if ours && old && meta.is_dir() && !meta.file_type().is_symlink() && std::fs::remove_dir_all(&path).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn protected_item_needs_the_right_password_and_a_wrong_one_leaves_nothing() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let source = temp.path().join("secret.txt");
+        std::fs::write(&source, "hidden words").unwrap();
+        let archive = crate::archive::compress_with(&[source], ".zip", Some("pw123")).unwrap();
+        assert!(archive.starts_with(temp.path()));
+        let items = ["secret.txt".to_string()];
+        assert!(items_encrypted(&archive, &items));
+        let out = temp.path().join("out");
+        std::fs::create_dir(&out).unwrap();
+        assert_eq!(
+            extract_items_with(&archive, &items, 0, &out, Some("nope")),
+            Err("Wrong password".into())
+        );
+        assert!(!out.join("secret.txt").exists());
+        // A file that was already there is not removed by a failed attempt.
+        std::fs::write(out.join("secret.txt"), "mine").unwrap();
+        let _ = extract_items_with(&archive, &items, 0, &out, Some("nope"));
+        assert_eq!(std::fs::read_to_string(out.join("secret.txt")).unwrap(), "mine");
+        std::fs::remove_file(out.join("secret.txt")).unwrap();
+        extract_items_with(&archive, &items, 0, &out, Some("pw123")).unwrap();
+        assert_eq!(std::fs::read_to_string(out.join("secret.txt")).unwrap(), "hidden words");
+    }
+
+    #[test]
+    fn cleaning_removes_only_old_unpack_folders() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let root = temp.path();
+        for name in ["zip-1-2", "zip-3-4", "other"] {
+            let folder = root.join(name);
+            assert!(folder.starts_with(temp.path()));
+            std::fs::create_dir(&folder).unwrap();
+            std::fs::write(folder.join("a.txt"), "x").unwrap();
+        }
+        assert_eq!(clean_unpacked(root, std::time::Duration::from_secs(3600)), 0);
+        assert_eq!(clean_unpacked(root, std::time::Duration::ZERO), 2);
+        assert!(root.join("other").join("a.txt").exists());
+        assert!(!root.join("zip-1-2").exists());
+    }
 
     fn names(listing: &Listing) -> Vec<(String, bool, u64)> {
         (0..listing.len())

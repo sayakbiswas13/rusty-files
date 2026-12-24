@@ -12,9 +12,10 @@ use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::System::Com::StructuredStorage::{
     InitPropVariantFromStringVector, PROPVARIANT, PropVariantToUInt32WithDefault,
 };
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize, IBindCtx};
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize, IBindCtx};
 use windows::Win32::UI::Shell::PropertiesSystem::{
-    GETPROPERTYSTOREFLAGS, GPS_DEFAULT, GPS_READWRITE, IPropertyStore, SHGetPropertyStoreFromParsingName,
+    GETPROPERTYSTOREFLAGS, GPS_DEFAULT, GPS_READWRITE, IPropertyStore, PDFF_DEFAULT, PSFormatForDisplayAlloc,
+    SHGetPropertyStoreFromParsingName,
 };
 use windows::core::{GUID, PCWSTR};
 
@@ -105,12 +106,32 @@ pub fn rating(path: &Path) -> Result<u8, String> {
     })
 }
 
-/// What the Dimensions and Authors columns show for a file: `("1920 \u{00D7} 1080", "A. Writer")`.
-/// Either may be empty. Pictures and videos have dimensions; documents and music have authors.
-pub fn extras(path: &Path) -> (String, String) {
+/// How many values [`extras`] reads for a file.
+pub const EXTRAS: usize = 7;
+/// Dimensions, Authors, Title, Album, Length, Date taken, Camera model: any may be empty.
+pub type Extras = [String; EXTRAS];
+
+/// What the columns that are read from each file show: `["1920 \u{00D7} 1080", "A. Writer", ...]`.
+/// Pictures and videos have dimensions; documents and music have authors and titles; music has an
+/// album; music and video a length; photos the date taken and the camera.
+pub fn extras(path: &Path) -> Extras {
     const IMAGE: GUID = GUID::from_u128(0x6444048f_4c8b_11d1_8b70_080036b11a03);
     const VIDEO: GUID = GUID::from_u128(0x64440491_4c8b_11d1_8b70_080036b11a03);
+    const AUDIO: GUID = GUID::from_u128(0x64440490_4c8b_11d1_8b70_080036b11a03);
+    const MUSIC: GUID = GUID::from_u128(0x56a3372e_ce9c_11d2_9f0e_006097c686f6);
+    const PHOTO: GUID = GUID::from_u128(0x14b81da1_0135_4d31_96d9_6cbfc9671a99);
     const AUTHOR: PROPERTYKEY = PROPERTYKEY { fmtid: SUMMARY, pid: 4 };
+    // Shown the way Windows shows them: title, album, length, date taken, camera model.
+    const SHOWN: [PROPERTYKEY; 5] = [
+        PROPERTYKEY { fmtid: SUMMARY, pid: 2 },
+        PROPERTYKEY { fmtid: MUSIC, pid: 4 },
+        PROPERTYKEY { fmtid: AUDIO, pid: 3 },
+        PROPERTYKEY {
+            fmtid: PHOTO,
+            pid: 36867,
+        },
+        PROPERTYKEY { fmtid: PHOTO, pid: 272 },
+    ];
     with_store(path, GPS_DEFAULT, |store| {
         let number = |fmtid: GUID, pid: u32| {
             // SAFETY: a plain read on a live store; the value frees itself when dropped.
@@ -133,7 +154,27 @@ pub fn extras(path: &Path) -> (String, String) {
         let author = unsafe { store.GetValue(&AUTHOR) }
             .map(|value| value.to_string())
             .unwrap_or_default();
-        Ok((dimensions, author))
+        let shown = |key: &PROPERTYKEY| {
+            // SAFETY: the value is live for the call; the returned string is copied, then freed
+            // with the allocator the property system used for it.
+            unsafe {
+                let Ok(value) = store.GetValue(key) else {
+                    return String::new();
+                };
+                if value.is_empty() {
+                    return String::new();
+                }
+                let Ok(text) = PSFormatForDisplayAlloc(key, &value, PDFF_DEFAULT) else {
+                    return String::new();
+                };
+                let copy = text.to_string().unwrap_or_default();
+                CoTaskMemFree(Some(text.0.cast()));
+                // Windows wraps dates in invisible direction marks.
+                copy.chars().filter(|c| !matches!(c, '\u{200E}' | '\u{200F}')).collect()
+            }
+        };
+        let [title, album, length, taken, camera] = SHOWN.each_ref().map(shown);
+        Ok([dimensions, author, title, album, length, taken, camera])
     })
     .unwrap_or_default()
 }

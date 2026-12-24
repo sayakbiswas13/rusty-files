@@ -56,6 +56,10 @@ impl Workspace {
                     SortKey::Modified => "date modified",
                     SortKey::Kind => "type",
                     SortKey::Created => "date created",
+                    SortKey::Extra(which) => theme::COL_LABELS
+                        .get(theme::COL_FIRST_READ + which as usize)
+                        .copied()
+                        .unwrap_or("name"),
                 };
                 match tab.sort_spec().group {
                     Some(SortKey::Name) => format!("Sorted by {key} \u{00B7} grouped by name").into(),
@@ -64,7 +68,7 @@ impl Workspace {
                         format!("Sorted by {key} \u{00B7} grouped by date").into()
                     }
                     Some(SortKey::Kind) => format!("Sorted by {key} \u{00B7} grouped by type").into(),
-                    None => format!("Sorted by {key}").into(),
+                    None | Some(SortKey::Extra(_)) => format!("Sorted by {key}").into(),
                 }
             }
         };

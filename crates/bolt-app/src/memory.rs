@@ -34,8 +34,13 @@ fn sort_name(key: SortKey) -> &'static str {
         SortKey::Modified => "modified",
         SortKey::Kind => "kind",
         SortKey::Created => "created",
+        SortKey::Extra(which) => EXTRA_NAMES.get(which as usize).copied().unwrap_or("name"),
     }
 }
+
+/// How a sort by one of the read columns is written in the saved file.
+const EXTRA_NAMES: [&str; bolt_core::details::EXTRAS] =
+    ["dimensions", "authors", "title", "album", "length", "taken", "camera"];
 
 /// One line per folder: view, sort key, direction, path, separated by tabs.
 fn parse_view(line: &str) -> Option<(PathBuf, (ViewMode, SortSpec))> {
@@ -56,7 +61,7 @@ fn parse_view(line: &str) -> Option<(PathBuf, (ViewMode, SortSpec))> {
         "modified" => SortKey::Modified,
         "kind" => SortKey::Kind,
         "created" => SortKey::Created,
-        _ => return None,
+        other => SortKey::Extra(EXTRA_NAMES.iter().position(|name| *name == other)? as u8),
     };
     // The direction, then optionally a colon and what the folder is grouped by.
     let mut direction = parts.next()?.splitn(2, ':');

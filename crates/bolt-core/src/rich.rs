@@ -50,6 +50,9 @@ pub enum Kind {
     Office(&'static str),
     /// Video or audio: a frame or cover from the system, and its length.
     Media,
+    /// Older documents (Word 97, Excel 97, PowerPoint 97, RTF): text through the filter Windows
+    /// Search uses for them.
+    Filtered,
 }
 
 /// What kind of preview a file with this extension gets, if any.
@@ -60,6 +63,7 @@ pub fn kind_of(ext: &str) -> Option<Kind> {
         "pptx" | "pptm" | "ppsx" => Kind::Office("ppt/slides/slide*.xml"),
         "xlsx" | "xlsm" => Kind::Office("xl/sharedStrings.xml"),
         "odt" | "ods" | "odp" => Kind::Office("content.xml"),
+        "doc" | "dot" | "xls" | "xlt" | "ppt" | "pps" | "rtf" => Kind::Filtered,
         "mp4" | "mkv" | "mov" | "avi" | "wmv" | "webm" | "m4v" | "mpg" | "mpeg" | "mp3" | "flac" | "wav" | "m4a"
         | "wma" | "aac" | "ogg" | "opus" => Kind::Media,
         _ => return None,
@@ -80,6 +84,8 @@ pub struct Rich {
     pub text: Option<String>,
     /// One line under the preview, such as "Page 1 of 12".
     pub caption: String,
+    /// How many pages there are to turn through (0 when the preview has no pages).
+    pub pages: u32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -94,6 +100,11 @@ pub struct Limits {
 
 /// Loads the preview for `path`. `Err` carries a short reason to show instead.
 pub fn load(path: &Path, kind: Kind, limits: Limits) -> Result<Rich, String> {
+    load_page(path, kind, limits, 0)
+}
+
+/// [`load`] for one page of a document with pages (counted from 0; past the end shows the last).
+pub fn load_page(path: &Path, kind: Kind, limits: Limits, page: u32) -> Result<Rich, String> {
     let meta = std::fs::metadata(path).map_err(|_| "Can\u{2019}t read this file".to_string())?;
     if meta.file_attributes() & RECALL_FLAGS != 0 {
         return Err("Online-only file: not downloaded for preview".into());
@@ -102,11 +113,40 @@ pub fn load(path: &Path, kind: Kind, limits: Limits) -> Result<Rich, String> {
         return Err("Too large to preview".into());
     }
     match kind {
-        Kind::Pdf => on_com_thread(|| pdf_first_page(path, limits.picture_px))
+        Kind::Filtered => on_single_thread(|| filter_text(path, limits.text_chars))
+            .map(|text| Rich {
+                text: Some(text),
+                ..Rich::default()
+            })
+            .ok_or_else(|| "Windows has no text reader for this file type".to_string()),
+        Kind::Pdf => on_com_thread(|| pdf_page(path, limits.picture_px, page))
             .map_err(|_| "Can\u{2019}t preview this PDF (it may be protected or damaged)".to_string()),
         Kind::Office(part) => office_text(path, part, limits.text_chars),
         Kind::Media => Ok(on_com_thread(|| Ok(media(path, limits.picture_px))).unwrap_or_default()),
     }
+}
+
+/// Runs `work` on a thread of its own in a single-threaded apartment. The filters for older
+/// documents are apartment-threaded: from the multithreaded apartment they can only be reached
+/// through a proxy, and `IFilter` has none.
+fn on_single_thread<T: Send>(work: impl FnOnce() -> Option<T> + Send) -> Option<T> {
+    use windows::Win32::System::Com::COINIT_APARTMENTTHREADED;
+    std::thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                // SAFETY: balanced below on this same thread, after `work` has dropped its COM objects.
+                let init = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+                let result = work();
+                if init.is_ok() {
+                    // SAFETY: pairs with the successful CoInitializeEx above.
+                    unsafe { CoUninitialize() };
+                }
+                result
+            })
+            .join()
+            .ok()
+            .flatten()
+    })
 }
 
 /// Runs `work` on a thread of its own that has joined the multithreaded apartment.
@@ -129,12 +169,13 @@ fn on_com_thread<T: Send>(work: impl FnOnce() -> windows::core::Result<T> + Send
     })
 }
 
-/// Draws page one with the PDF reader that ships with Windows and returns it as a PNG.
-fn pdf_first_page(path: &Path, width: u32) -> windows::core::Result<Rich> {
+/// Draws one page with the PDF reader that ships with Windows and returns it as a PNG.
+fn pdf_page(path: &Path, width: u32, page: u32) -> windows::core::Result<Rich> {
     let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path.as_os_str()))?.join()?;
     let document = PdfDocument::LoadFromFileAsync(&file)?.join()?;
     let pages = document.PageCount()?;
-    let page = document.GetPage(0)?;
+    let number = page.min(pages.saturating_sub(1));
+    let page = document.GetPage(number)?;
     let options = PdfPageRenderOptions::new()?;
     options.SetDestinationWidth(width)?;
     let stream = InMemoryRandomAccessStream::new()?;
@@ -150,8 +191,9 @@ fn pdf_first_page(path: &Path, width: u32) -> windows::core::Result<Rich> {
         caption: if pages == 1 {
             "1 page".into()
         } else {
-            format!("Page 1 of {pages}")
+            format!("Page {} of {pages}", number + 1)
         },
+        pages,
     })
 }
 
@@ -194,6 +236,7 @@ fn media(path: &Path, side: u32) -> Rich {
         picture: picture.map(|bmp| (PictureFormat::Bmp, bmp)),
         text: None,
         caption: parts.join("  \u{00B7}  "),
+        pages: 0,
     }
 }
 
@@ -279,6 +322,7 @@ fn office_text(path: &Path, part: &str, max_chars: usize) -> Result<Rich, String
         picture: None,
         text: Some(text),
         caption: "Text only".into(),
+        pages: 0,
     })
 }
 
@@ -304,6 +348,7 @@ pub fn document_text(path: &Path, max_chars: usize) -> Option<String> {
     match kind_of(&ext)? {
         Kind::Office(part) => office_plain(path, part, max_chars),
         Kind::Pdf => on_com_thread(|| Ok(filter_text(path, max_chars))).ok().flatten(),
+        Kind::Filtered => on_single_thread(|| filter_text(path, max_chars)),
         Kind::Media => None,
     }
 }
@@ -359,11 +404,13 @@ fn stream_filter(path: &Path, wide: &[u16]) -> Option<windows::Win32::Storage::I
 /// Reads a file's text through its registered `IFilter`, as Windows Search does.
 fn filter_text(path: &Path, max_chars: usize) -> Option<String> {
     use windows::Win32::Storage::IndexServer::{
-        CHUNK_TEXT, FILTER_E_NO_MORE_TEXT, FILTER_S_LAST_TEXT, IFILTER_INIT_CANON_PARAGRAPHS, IFilter, LoadIFilter,
-        STAT_CHUNK,
+        CHUNK_TEXT, FILTER_E_NO_MORE_TEXT, FILTER_S_LAST_TEXT, IFilter, LoadIFilter, STAT_CHUNK,
     };
     use windows::Win32::System::Com::CoTaskMemFree;
     use windows::core::{IUnknown, PWSTR};
+    // Paragraphs, line breaks, hyphens and spaces in a plain form, and the text that an indexer
+    // would be given: some filters hand out nothing unless that last one is asked for.
+    const INIT_FLAGS: u32 = 1 | 2 | 4 | 8 | 16;
     const NAMED_BY_STRING: u32 = 0; // PRSPEC_LPWSTR: the chunk's property name is ours to free.
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
     let mut raw = std::ptr::null_mut();
@@ -378,7 +425,7 @@ fn filter_text(path: &Path, max_chars: usize) -> Option<String> {
     let filter = loaded.or_else(|| stream_filter(path, &wide))?;
     let mut flags = 0u32;
     // SAFETY: no attributes are asked for; `flags` is a valid out-pointer.
-    if unsafe { filter.Init(IFILTER_INIT_CANON_PARAGRAPHS.0 as u32, &[], &mut flags) } < 0 {
+    if unsafe { filter.Init(INIT_FLAGS, &[], &mut flags) } < 0 {
         return None;
     }
     let mut text = String::new();
@@ -415,6 +462,8 @@ fn filter_text(path: &Path, max_chars: usize) -> Option<String> {
         }
         text.push('\n');
     }
+    // Older filters end paragraphs with a bare carriage return.
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
     let text: String = text.chars().take(max_chars).collect();
     (!text.trim().is_empty()).then_some(text)
 }

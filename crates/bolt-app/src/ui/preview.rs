@@ -22,6 +22,8 @@ pub struct PreviewText {
 /// A PDF page, document text or media frame loaded for the item being previewed.
 pub struct PreviewRich {
     pub path: PathBuf,
+    /// The page asked for, for documents with pages.
+    pub page: u32,
     /// `None` while loading; then what there is to show, or the reason there is nothing.
     pub result: Option<Result<RichView, SharedString>>,
     pub _task: Task<()>,
@@ -32,6 +34,7 @@ pub struct RichView {
     pub picture: Option<Arc<Image>>,
     pub text: Option<SharedString>,
     pub caption: SharedString,
+    pub pages: u32,
 }
 
 /// Everything the panel shows about one item, copied out of the listing.
@@ -121,7 +124,12 @@ impl Workspace {
     /// Starts loading the PDF page, document text or media frame for the previewed item when it changes.
     fn sync_preview_rich(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let wanted = self.preview_subject().and_then(|s| Some((s.path, s.rich?)));
-        if self.preview_rich.as_ref().map(|p| &p.path) == wanted.as_ref().map(|w| &w.0) {
+        let same_file = self.preview_rich.as_ref().map(|p| &p.path) == wanted.as_ref().map(|w| &w.0);
+        if !same_file {
+            self.preview_page = 0;
+        }
+        let page = self.preview_page;
+        if same_file && self.preview_rich.as_ref().is_none_or(|p| p.page == page) {
             return;
         }
         // The picture that was showing is decoded and uploaded: give both back.
@@ -143,7 +151,7 @@ impl Workspace {
                             max_file_bytes: theme::PREVIEW_RICH_MAX_BYTES,
                             text_chars: theme::PREVIEW_RICH_TEXT_CHARS,
                         };
-                        bolt_core::rich::load(&read, kind, limits)
+                        bolt_core::rich::load_page(&read, kind, limits, page)
                     })
                     .await;
                 let view = loaded.map_err(SharedString::from).map(|rich| RichView {
@@ -156,9 +164,14 @@ impl Workspace {
                     }),
                     text: rich.text.map(SharedString::from),
                     caption: rich.caption.into(),
+                    pages: rich.pages,
                 });
                 let _ = this.update(cx, |this, cx| {
-                    if let Some(preview) = this.preview_rich.as_mut().filter(|p| p.path == target) {
+                    if let Some(preview) = this
+                        .preview_rich
+                        .as_mut()
+                        .filter(|p| p.path == target && p.page == page)
+                    {
                         preview.result = Some(view);
                         cx.notify();
                     }
@@ -166,6 +179,7 @@ impl Workspace {
             });
             PreviewRich {
                 path,
+                page,
                 result: None,
                 _task: task,
             }
@@ -325,6 +339,60 @@ impl Workspace {
             return self.preview_rich_body(subject, art_size, t);
         }
         self.preview_icon(subject, art_size.min(theme::PREVIEW_ART), None, t)
+    }
+
+    /// Previous and next page, for a document with more than one page.
+    fn page_turner(&self, subject: &Subject, t: &Theme, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let pages = self
+            .preview_rich
+            .as_ref()
+            .filter(|p| p.path == subject.path)
+            .and_then(|p| p.result.as_ref()?.as_ref().ok())
+            .map(|view| view.pages)
+            // While the next page loads, the buttons stay where they were.
+            .or_else(|| (self.preview_page > 0).then_some(self.preview_page + 1))?;
+        if pages < 2 {
+            return None;
+        }
+        let page = self.preview_page.min(pages - 1);
+        let hover = t.hover;
+        let turn =
+            |id: &'static str, glyph: &'static str, label: &'static str, to: Option<u32>, cx: &mut Context<Self>| {
+                div()
+                    .id(id)
+                    .p(theme::S1)
+                    .rounded(theme::RADIUS_INNER)
+                    .role(Role::Button)
+                    .aria_label(label)
+                    .when(to.is_some(), |el| el.cursor_pointer().hover(move |s| s.bg(hover)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(to) = to {
+                            this.preview_page = to;
+                            cx.notify();
+                        }
+                    }))
+                    .child(super::icon(glyph, if to.is_some() { t.text } else { t.text_disabled }))
+            };
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(theme::S3)
+                .child(turn("page-prev", icons::BACK, "Previous page", page.checked_sub(1), cx))
+                .child(
+                    div()
+                        .text_size(theme::TEXT_SMALL)
+                        .text_color(t.text_secondary)
+                        .child(format!("{} / {pages}", page + 1)),
+                )
+                .child(turn(
+                    "page-next",
+                    icons::FORWARD,
+                    "Next page",
+                    (page + 1 < pages).then_some(page + 1),
+                    cx,
+                )),
+        )
     }
 
     /// Pause, seek bar with times, and volume, for the file playing in the panel.
@@ -548,6 +616,7 @@ impl Workspace {
                 .when(self.playing.as_ref() == Some(&subject.path), |panel| {
                     panel.child(self.player_controls(t, cx))
                 })
+                .children(self.page_turner(&subject, t, cx))
                 .child(
                     div()
                         .w_full()

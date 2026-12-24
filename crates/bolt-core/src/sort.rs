@@ -10,6 +10,9 @@ pub enum SortKey {
     Modified,
     Kind,
     Created,
+    /// A value read from each file (the app's extra columns); the number says which.
+    /// Needs the values passed to [`OrderView::build_with`]; without them it is the name order.
+    Extra(u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -88,6 +91,13 @@ pub fn natural_cmp(a: &[u16], b: &[u16]) -> Ordering {
 
 /// Returns entry indices in display order.
 pub fn sorted_order(listing: &Listing, spec: SortSpec) -> Vec<u32> {
+    sorted_order_with(listing, spec, None)
+}
+
+/// [`sorted_order`], with the values to sort by for [`SortKey::Extra`]: one per entry, in entry
+/// order. Entries with no value come last in either direction.
+pub fn sorted_order_with(listing: &Listing, spec: SortSpec, extra: Option<&[Vec<u16>]>) -> Vec<u32> {
+    let extra = extra.filter(|values| values.len() == listing.len());
     let mut order: Vec<u32> = (0..listing.len() as u32).collect();
     let entries = listing.entries();
     order.sort_unstable_by(|&x, &y| {
@@ -106,6 +116,18 @@ pub fn sorted_order(listing: &Listing, spec: SortSpec) -> Vec<u32> {
             SortKey::Modified => ex.modified.cmp(&ey.modified),
             SortKey::Created => ex.created.cmp(&ey.created),
             SortKey::Kind => natural_cmp(listing.ext(x as usize), listing.ext(y as usize)),
+            SortKey::Extra(_) => match extra {
+                Some(values) => {
+                    let (vx, vy) = (&values[x as usize], &values[y as usize]);
+                    match (vx.is_empty(), vy.is_empty()) {
+                        (true, true) => Ordering::Equal,
+                        (true, false) => return Ordering::Greater,
+                        (false, true) => return Ordering::Less,
+                        (false, false) => natural_cmp(vx, vy),
+                    }
+                }
+                None => Ordering::Equal,
+            },
         };
         let primary = if spec.descending { primary.reverse() } else { primary };
         primary.then_with(by_name).then_with(|| x.cmp(&y))
@@ -189,6 +211,8 @@ fn group_of(listing: &Listing, i: usize, key: SortKey, now: i64) -> (u32, String
             age if age < 365 * DAY => (3, "Last 12 months".into()),
             _ => (4, "Older".into()),
         },
+        // Not offered as a grouping.
+        SortKey::Extra(_) => (0, String::new()),
     }
 }
 
@@ -231,7 +255,12 @@ pub fn starts_with_folded(name: &[u16], prefix: &[u16]) -> bool {
 impl OrderView {
     /// `filter` must already be folded with [`fold_str`]; empty means no filter.
     pub fn build(listing: &Listing, spec: SortSpec, filter: &[u16]) -> Self {
-        let mut order = sorted_order(listing, spec);
+        Self::build_with(listing, spec, filter, None)
+    }
+
+    /// [`OrderView::build`] with the per-entry values for [`SortKey::Extra`].
+    pub fn build_with(listing: &Listing, spec: SortSpec, filter: &[u16], extra: Option<&[Vec<u16>]>) -> Self {
+        let mut order = sorted_order_with(listing, spec, extra);
         if filter.iter().any(|&c| c == b'*' as u16 || c == b'?' as u16) {
             // A wildcard pattern matches the whole name: `*.txt`, `report-??.pdf`.
             let pattern = String::from_utf16_lossy(filter);

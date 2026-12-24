@@ -39,7 +39,7 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | This PC view (drives as tiles) | Yes | on the Home page |
 | Network locations browsing | Partial | sidebar > Network lists nearby computers and connected or remembered shares in a menu; a computer (or `\\name` typed in the path bar) lists its shared folders. The lookup can take half a minute; on the test machine it found nothing, so the menu itself was not seen |
 | Recycle Bin as a folder | Yes | sidebar Recycle Bin: list, restore, delete permanently and empty (both ask first); click a heading to sort, the filter box filters by name. Sorting and filtering not seen with items in the bin |
-| Gallery | Partial | View > Gallery: every item at one large size with picture thumbnails (seen on screen). Not Explorer's photo collection across folders |
+| Gallery | Partial | View > Gallery: every item at one large size with picture thumbnails. View > Pictures from subfolders gathers every picture under the folder into one gallery, newest first (seen on screen); that view is read-only, shows at most 20,000 pictures and does not update by itself. Not Explorer's photo collection across the whole PC, and no month headings |
 | Open folder from another app (default file manager) | Yes | |
 | "Show in folder" selects the file | Yes | new today |
 | Win+E | Yes | while the app is running |
@@ -54,7 +54,7 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | List, Tiles, Content views | Yes | folder menu > View, the palette, Ctrl+Shift+5/7/8 (shortcuts not pressed in tests). Seen on screen with keyboard moves and box selection. List fills rows left to right, not columns top to bottom as Explorer does |
 | Sort by name / date / type / size, ascending / descending | Yes | click a header |
 | Group by | Yes | Name, Date modified, Type, Size; details list only; remembered per folder |
-| Choose columns / more columns (author, dimensions…) | Partial | right-click the list header: Date modified, Type, Size, Date created, Attributes, Dimensions, Authors. Dimensions (pictures, video) and Authors (documents, music, photos) are read from each file in the background, never from cloud placeholders (seen on screen). No sorting by those two; no other property columns |
+| Choose columns / more columns (author, dimensions…) | Yes | right-click the list header: Date modified, Type, Size, Date created, Attributes, and seven read from each file in the background (never from cloud placeholders): Dimensions, Authors, Title, Album, Length, Date taken, Camera. Click a header to sort by it, files without a value last (Length, Date taken, Camera and sorting by Camera seen on screen). Explorer has many more properties |
 | Resize columns, auto-size (Ctrl+Plus) | Yes | drag a column's left edge; double-click it to fit the contents; Ctrl+Plus in the details list (or Fit all columns in the palette) fits every column. Widths are estimated from text length over the first 5,000 rows; saved |
 | Show / hide hidden items | Yes | Ctrl+H |
 | Show / hide file name extensions | Yes | Settings; not checked on screen |
@@ -97,15 +97,15 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | Drag out to / in from other apps | Partial | in: yes; out: not checked |
 | Progress window with pause, cancel, speed | Yes | copies and moves run through `IFileOperation` with Windows' own progress window, which has pause, cancel and the speed graph. Seen by its title during a 10 GB copy in a temp folder; its pause button was not pressed in a test |
 | Conflict dialog (replace / skip / keep both) | Yes | Windows' own dialog |
-| Compress to ZIP / 7z / TAR, Extract all | Yes | ZIP, 7z, TAR, TAR.GZ out; ZIP, TAR, GZ, 7z in, always into a new folder. Compress to > ZIP with password makes an AES-256 ZIP; extracting a protected ZIP asks for the password (both seen on screen, wrong password included). Files inside a protected ZIP cannot be opened while browsing it: extract it first |
+| Compress to ZIP / 7z / TAR, Extract all | Yes | ZIP, 7z, TAR, TAR.GZ out; ZIP, TAR, GZ, 7z in, always into a new folder. Compress to > ZIP with password makes an AES-256 ZIP; extracting a protected ZIP asks for the password (both seen on screen, wrong password included). Opening a file inside a protected ZIP asks for the password and keeps it until the app closes (the prompt and a wrong password seen on screen; the right one is covered by a test, not opened on screen) |
 | Browse inside a ZIP like a folder | Yes | a .zip opens like a folder (read-only): browse, open a file (a copy is unpacked to the temp folder), Extract the selection or everything into a new folder beside it. Seen on screen. No copy, drag-out or editing inside; other archive types still only extract |
 | Properties (Alt+Enter) | Yes | |
-| Share, Send to | Partial | through "More options" |
+| Share, Send to | Partial | item menu > Share opens Windows' share window (entry seen, not clicked in a test). Send to: through "More options" |
 | Pin to Quick access / sidebar | Yes | |
-| Pin to Start, Add to Favourites | Partial | through "More options" |
+| Pin to Start, Add to Favourites | Yes | item menu: Add to Favourites for a file; Pin to Quick access and Pin to Start for a folder. They run Windows' own verbs (entries seen, not clicked in a test: they change the user's Start menu and Home) |
 | Open in Terminal | Yes | folder menu and Ctrl+`; also Open in VS Code |
 | Set as desktop background, Rotate, Print | Partial | item menu > Print and picture tools. Rotate right seen on a test picture; Print and Set as desktop background not clicked in a test |
-| Mount / eject ISO, eject USB, format, BitLocker | Partial | Eject in the sidebar menu of a removable or disc drive (not tried: no such drive in tests); the rest through "More options" |
+| Mount / eject ISO, eject USB, format, BitLocker | Partial | item menu > Mount for .iso/.img/.vhd/.vhdx; sidebar drive menu > Eject (removable, disc) and Format… (opens Windows' Format window). None tried in a test. BitLocker: through "More options" |
 | Map network drive | Partial | palette: Map network drive / Disconnect network drive open Windows' own windows; a network drive's sidebar menu has Disconnect. Not opened in a test |
 | OneDrive status icons, Free up space / Always keep | Partial | cloud icon; actions through "More options" |
 
@@ -127,7 +127,7 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 |---|---|---|
 | Search this folder (Ctrl+F, Ctrl+E, F3) | Yes | filters the folder by name; `*` and `?` wildcards match whole names (`*.txt`) |
 | Search everywhere | Yes | Ctrl+K, instant index |
-| Search file contents | Partial | Ctrl+K, then `content:words`: text files, Word/PowerPoint/Excel/OpenDocument files and PDFs (through Windows' own PDF text filter) in the current folder and its subfolders, with the matching line (seen on screen for .txt, .docx and .pdf). Not scanned PDFs, not across the whole drive, no index |
+| Search file contents | Partial | Ctrl+K, then `content:words`: text files, Word/PowerPoint/Excel/OpenDocument files and PDFs (through Windows' own PDF text filter) in the current folder and its subfolders, with the matching line (seen on screen for .txt, .docx and .pdf). `anywhere:words` looks through Documents, Desktop, Downloads, Pictures, Music and Videos instead (seen running; old .doc/.xls/.ppt/.rtf are read too). Not scanned PDFs, not other folders of the drive, no index, so a large folder takes a while |
 | Filters: kind:, date:, size: | Yes | in Ctrl+K: `ext:pdf,docx`, `kind:folder`/`kind:file`, `size:>10mb`/`size:<1kb`, `date:today/week/month/year`; no date ranges or exact dates |
 | Search history, saved searches | Yes | recent searches are offered when the palette opens; "Save this search" at the end of the results keeps one (shown first, with a star). Seen with seeded lists; the save entry itself was not clicked in a test |
 
@@ -136,7 +136,7 @@ Audit of 2026-12-24, taken from the code. **Yes** = works, **Partial** = there b
 | Explorer feature | Rusty Files | Notes |
 |---|---|---|
 | Image and text preview | Yes | |
-| PDF, Office, video, audio preview | Partial | PDF: first page drawn by Windows' own reader. Word, PowerPoint, Excel, OpenDocument: text only. Video and audio: the system's frame or cover, length and frame size, and Play (preview panel button or item menu), which plays the video inside the preview panel itself through Windows' Media Foundation (an MP4 seen playing there); a click on the picture pauses, Stop or selecting another file ends it, and the picture hides while a menu or dialog is open. Under the picture: pause, a seek bar with times, and a volume bar (press or drag; pause, seek and volume seen working on an MP4). Audio plays with the same controls and no picture (not run in a test). Formats without a Windows decoder do not play. Old .doc/.xls/.ppt: icon only |
+| PDF, Office, video, audio preview | Partial | PDF: any page drawn by Windows' own reader, with previous/next buttons (seen on a 3-page PDF). Word, PowerPoint, Excel, OpenDocument: text only. Old .doc/.xls/.ppt and .rtf: text through Windows' search filter (seen on an .rtf; the others not tried). Video and audio: the system's frame or cover, length and frame size, and Play (preview panel button or item menu), which plays the video inside the preview panel itself through Windows' Media Foundation (an MP4 seen playing there); a click on the picture pauses, Stop or selecting another file ends it, and the picture hides while a menu or dialog is open. Under the picture: pause, a seek bar with times, and a volume bar (press or drag; pause, seek and volume seen working on an MP4). Audio plays with the same controls and no picture (a WAV seen playing, muted). Formats without a Windows decoder do not play. |
 | Edit details (tags, title, rating) | Partial | item menu > Edit details: title, tags, comment, star rating, written into the file by Windows' property system (JPEG, TIFF, MP3, MP4, modern Office files…). Tags seen on screen on a test JPEG; other types and fields only through the same code path. Not shown in the preview panel |
 | Thumbnails for pictures | Yes | videos and PDFs: no |
 

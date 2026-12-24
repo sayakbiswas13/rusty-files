@@ -187,3 +187,22 @@ bottom (it now stays inside the window and scrolls); the palette's hint line was
 a preview picture the colour of the panel had no visible edge. Not looked at: the Recycle Bin page, grid and
 column views, dual pane and toasts in themes other than the default; 150-200 % scaling (that needs the display
 setting changed, which a test does not do); measured contrast ratios (judged by eye only).
+
+### 2026-12-25, version 0.1.9 (release build, path-remapped, same machine)
+
+`scripts\measure-app.ps1 -Folder C:\Windows\System32` (5,017 items), n=10, and the new scrolling run
+(`BOLT_PERF_SCROLL=1`: 600 frames, three rows further each frame, on the same folder; display at 144 Hz), three runs:
+
+| Target | Goal | Measured (min / median / max) | Met? |
+|---|---|---|---|
+| Cold start to first frame | < 100 ms | 511 / 546 / 625 ms from process start | **No** |
+| Warm navigation, first rows drawn | < 50 ms | 1.4 / 5.1 / 7.9 ms (5,017 items, not the 100k fixture) | Yes for this folder |
+| Scrolling at display refresh rate | 6.94 ms per frame at 144 Hz | frame gap median 6.93–6.95 ms, p99 7.55–7.93 ms, max 7.79–8.71 ms; no frame over 1.5x the median in 1,800 frames | **Yes, for the details list on this folder** |
+
+- **Scrolling** is measured for the first time. The run moves the list by itself in the details view of a 5,017-item
+  folder with icons by type; grid views, thumbnails loading and a 100k-item folder were not run.
+- **Cold start** is not better: the marks (median ms since `main`) are application object 43, run callback 282,
+  component library init 406, window created 439, first render 440. As before, the time is inside the pinned GPUI
+  and component library before any app code runs. It was about 455–495 ms in earlier sets; whether the extra
+  50 ms is this build or the machine's load was not looked into.
+- Not re-run: the 100k-folder benchmark, search, and hide/reopen.

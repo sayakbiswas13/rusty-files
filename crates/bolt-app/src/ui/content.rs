@@ -317,8 +317,13 @@ impl Workspace {
             Some(SortKey::Size),
             Some(SortKey::Created),
             None,
-            None,
-            None,
+            Some(SortKey::Extra(0)),
+            Some(SortKey::Extra(1)),
+            Some(SortKey::Extra(2)),
+            Some(SortKey::Extra(3)),
+            Some(SortKey::Extra(4)),
+            Some(SortKey::Extra(5)),
+            Some(SortKey::Extra(6)),
         ];
         let ids = [
             "col-modified",
@@ -328,6 +333,11 @@ impl Workspace {
             "col-attrs",
             "col-dimensions",
             "col-authors",
+            "col-title",
+            "col-album",
+            "col-length",
+            "col-taken",
+            "col-camera",
         ];
         for ix in (0..theme::COLS).filter(|ix| shown[*ix]) {
             let label = cell(ids[ix], theme::COL_LABELS[ix], keys[ix], cx)
@@ -367,7 +377,7 @@ impl Workspace {
         let wanted = self.cols_wanted;
         let mut shown = [false; theme::COLS];
         let mut used = px(0.);
-        for ix in [2, 0, 1, 3, 4, 5, 6] {
+        for ix in [2, 0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11] {
             if wanted[ix] && used + self.col_widths[ix] <= room {
                 used += self.col_widths[ix];
                 shown[ix] = true;
@@ -936,15 +946,8 @@ impl Workspace {
                                             .text_color(secondary)
                                             .child(if ix >= theme::COL_FIRST_READ {
                                                 let read = tab.props.get(listing.name(entry_ix as usize));
-                                                read.map(|(dimensions, authors)| {
-                                                    if ix == theme::COL_FIRST_READ {
-                                                        dimensions
-                                                    } else {
-                                                        authors
-                                                    }
-                                                    .clone()
-                                                })
-                                                .unwrap_or_default()
+                                                read.and_then(|values| values.get(ix - theme::COL_FIRST_READ).cloned())
+                                                    .unwrap_or_default()
                                             } else {
                                                 column_text(ix, &entry, listing.ext(entry_ix as usize))
                                             })

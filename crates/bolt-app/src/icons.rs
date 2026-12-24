@@ -9,6 +9,7 @@ gpui_kit::assets::icon_assets!(
     [
         Pause,
         Volume2,
+        Share2,
         Folder,
         AppWindow,
         FolderSymlink,
@@ -138,6 +139,7 @@ pub const STAR: &str = "icons/star.svg";
 pub const TAG: &str = "icons/tag.svg";
 pub const PLAY: &str = "icons/play.svg";
 pub const PAUSE: &str = "icons/pause.svg";
+pub const SHARE: &str = "icons/share-2.svg";
 pub const VOLUME: &str = "icons/volume-2.svg";
 pub const VIEW_COMPACT: &str = "icons/table-of-contents.svg";
 pub const VIEW_TILES: &str = "icons/layout-list.svg";

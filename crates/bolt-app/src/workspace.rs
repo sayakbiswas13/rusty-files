@@ -391,12 +391,18 @@ pub struct Workspace {
     pub quick_look: bool,
     /// The file playing in the preview panel.
     pub playing: Option<PathBuf>,
+    /// Benchmark mode: the scrolling run has begun.
+    perf_scroll_started: bool,
+    /// Passwords typed for archives this session; never saved.
+    pub zip_passwords: std::collections::HashMap<PathBuf, String>,
     /// Where the seek and volume bars were painted, for turning a press into a value.
     pub player_bars: [std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>; 2],
     /// Redraws the seek bar while something plays.
     pub player_tick: Option<Task<()>>,
     pub(crate) preview_text: Option<crate::ui::preview::PreviewText>,
     pub(crate) preview_rich: Option<crate::ui::preview::PreviewRich>,
+    /// The page shown of a previewed document with pages, from 0.
+    pub(crate) preview_page: u32,
     /// Same, for a drop taken by a sidebar entry rather than the sidebar itself.
     pub(crate) pin_drop_taken: bool,
     pub dialog_focus: FocusHandle,
@@ -471,7 +477,24 @@ fn load_dir(
     tx: async_channel::Sender<ListMsg>,
     on_change: Option<Box<dyn Fn() + Send>>,
     keep: Option<Keep>,
+    deep: bool,
 ) {
+    if deep {
+        // Pictures from every subfolder: one walk, no watcher, shown when complete.
+        let (listing, _) =
+            bolt_core::deep::collect(&path, &theme::DEEP_TYPES, theme::DEEP_MAX, &|| cancel.is_cancelled());
+        if !cancel.is_cancelled() {
+            let listing = Arc::new(listing);
+            let view = Arc::new(OrderView::build(&listing, sort, &filter));
+            let _ = tx.send_blocking(ListMsg::Rows {
+                listing,
+                view,
+                done: true,
+                kept: None,
+            });
+        }
+        return;
+    }
     // Inside a ZIP file: its table of contents stands in for the folder. Nothing to watch.
     if let Some((archive, inner)) = bolt_core::zip::split(&path) {
         let mut listing = Listing::new();
@@ -864,10 +887,13 @@ impl Workspace {
             preview_open: false,
             quick_look: false,
             playing: None,
+            perf_scroll_started: false,
+            zip_passwords: Default::default(),
             player_bars: Default::default(),
             player_tick: None,
             preview_text: None,
             preview_rich: None,
+            preview_page: 0,
             pin_drop_taken: false,
             dialog_focus: cx.focus_handle(),
             name_input,
@@ -1244,6 +1270,32 @@ impl Workspace {
         }
     }
 
+    /// Switches between the folder itself and all the pictures in it and its subfolders, newest first.
+    pub(crate) fn toggle_deep(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tab().is_page() || self.tab().zip.is_some() {
+            return;
+        }
+        let tab = self.tab_mut();
+        tab.deep = !tab.deep;
+        if tab.deep {
+            tab.view_mode = ViewMode::Gallery;
+            tab.sort = SortSpec {
+                key: SortKey::Modified,
+                descending: true,
+                group: None,
+                ..tab.sort
+            };
+        }
+        let text = if tab.deep {
+            "Pictures from this folder and its subfolders, newest first"
+        } else {
+            "Back to the folder itself"
+        };
+        self.set_notice(text.into(), cx);
+        // Not `refresh`: that would put the folder's remembered view back.
+        self.start_load(self.active, false, window, cx);
+    }
+
     pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.load(self.active, window, cx);
     }
@@ -1361,7 +1413,7 @@ impl Workspace {
             }) as Box<dyn Fn() + Send>
         });
 
-        let (tab_id, generation) = (tab.id, tab.generation);
+        let (tab_id, generation, deep) = (tab.id, tab.generation, tab.deep);
         let (path, sort, filter, cancel) = (
             tab.path.clone(),
             tab.sort_spec(),
@@ -1371,7 +1423,7 @@ impl Workspace {
         let (tx, rx) = async_channel::unbounded::<ListMsg>();
         let started = Instant::now();
         cx.background_executor()
-            .spawn(async move { load_dir(path, options, sort, filter, cancel, tx, on_change, keep) })
+            .spawn(async move { load_dir(path, options, sort, filter, cancel, tx, on_change, keep, deep) })
             .detach();
 
         tab.load_task = Some(cx.spawn_in(window, async move |this, cx| {
@@ -1546,6 +1598,7 @@ impl Workspace {
             SortSpec {
                 key,
                 descending: matches!(key, SortKey::Size | SortKey::Modified | SortKey::Created),
+                group: tab.sort.group.filter(|_| !matches!(key, SortKey::Extra(_))),
                 ..tab.sort
             }
         };
@@ -1588,15 +1641,16 @@ impl Workspace {
     }
 
     /// Re-sorts and re-filters the current listing on a background thread.
-    fn rebuild_view(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn rebuild_view(&mut self, cx: &mut Context<Self>) {
         let tab = self.tab_mut();
         let (tab_id, generation, sort) = (tab.id, tab.listing_generation, tab.sort_spec());
         let (listing, filter_text) = (tab.listing.clone(), tab.filter.clone());
+        let values = tab.sort_values();
         tab.sort_task = Some(cx.spawn(async move |this, cx| {
             let filter = fold_str(&filter_text);
             let view = cx
                 .background_executor()
-                .spawn(async move { Arc::new(OrderView::build(&listing, sort, &filter)) })
+                .spawn(async move { Arc::new(OrderView::build_with(&listing, sort, &filter, values.as_deref())) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 let Some(tab) = this.tabs.iter_mut().find(|t| t.id == tab_id) else {
@@ -2028,6 +2082,59 @@ impl Workspace {
     }
 
     /// Records cold-start time once the first frame has been presented.
+    /// Benchmark mode: once a big folder is on screen, scrolls it a few rows every frame and records
+    /// how far apart the frames were.
+    fn perf_scroll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.perf_scroll_started
+            || !perf::scroll_wanted()
+            || self.tab().state != LoadState::Ready
+            || self.tab().view.order.len() < theme::PERF_SCROLL_MIN_ROWS
+        {
+            return;
+        }
+        self.perf_scroll_started = true;
+        fn step(window: &mut Window, this: WeakEntity<Workspace>, mut stamps: Vec<Instant>) {
+            window.on_next_frame(move |window, cx| {
+                stamps.push(Instant::now());
+                if stamps.len() > theme::PERF_SCROLL_FRAMES {
+                    let mut gaps: Vec<f64> = stamps
+                        .windows(2)
+                        .map(|pair| (pair[1] - pair[0]).as_secs_f64() * 1000.0)
+                        .collect();
+                    gaps.sort_by(f64::total_cmp);
+                    let at = |part: f64| gaps[((gaps.len() - 1) as f64 * part) as usize];
+                    let median = at(0.5);
+                    let slow = gaps.iter().filter(|gap| **gap > median * 1.5).count();
+                    perf::record(&format!(
+                        "scroll_frames={} frame_ms min={:.2} median={:.2} p95={:.2} p99={:.2} max={:.2} over_1.5x_median={}",
+                        gaps.len(),
+                        gaps[0],
+                        median,
+                        at(0.95),
+                        at(0.99),
+                        gaps[gaps.len() - 1],
+                        slow
+                    ));
+                    perf::flush_and_exit(cx);
+                    return;
+                }
+                let row = stamps.len() * theme::PERF_SCROLL_STEP;
+                let _ = this.update(cx, |this, cx| {
+                    let tab = this.tab();
+                    let rows = tab.view.order.len().max(1);
+                    tab.scroll.scroll_to_item(row % rows, ScrollStrategy::Top);
+                    cx.notify();
+                });
+                step(window, this, stamps);
+            });
+        }
+        step(
+            window,
+            cx.weak_entity(),
+            Vec::with_capacity(theme::PERF_SCROLL_FRAMES + 2),
+        );
+    }
+
     fn note_first_frame(&mut self, window: &mut Window) {
         if self.first_frame_done {
             return;
@@ -2050,6 +2157,7 @@ impl Workspace {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.note_first_frame(window);
+        self.perf_scroll(window, cx);
         self.sync_preview(window, cx);
         self.glides.begin_frame();
         // Highlights driven by the keyboard as well as the pointer follow the active item.

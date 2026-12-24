@@ -30,6 +30,12 @@ pub fn warm_navigation_target() -> Option<std::path::PathBuf> {
     std::env::var_os("BOLT_PERF_NAV").map(std::path::PathBuf::from)
 }
 
+/// Benchmark mode: scroll the first big folder by itself and time the frames (`BOLT_PERF_SCROLL`).
+pub fn scroll_wanted() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| enabled() && std::env::var_os("BOLT_PERF_SCROLL").is_some())
+}
+
 pub fn exit_after_measure() -> bool {
     std::env::var_os("BOLT_PERF_EXIT").is_some()
 }

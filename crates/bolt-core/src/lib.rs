@@ -3,6 +3,7 @@
 pub mod archive;
 pub mod clipboard;
 pub mod content;
+pub mod deep;
 pub mod default_app;
 pub mod details;
 pub mod diag;

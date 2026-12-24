@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 /// How many columns the details list has besides the name.
-pub const COLUMNS: usize = 7;
+pub const COLUMNS: usize = 12;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
@@ -55,7 +55,9 @@ impl Default for Settings {
             icon_size: 100,
             show_extensions: true,
             columns: [0; COLUMNS],
-            columns_shown: [true, true, true, false, false, false, false],
+            columns_shown: [
+                true, true, true, false, false, false, false, false, false, false, false, false,
+            ],
             single_click: false,
             compact: false,
             start_home: true,
@@ -240,8 +242,10 @@ mod tests {
             theme: "oled".into(),
             icon_size: 180,
             show_extensions: false,
-            columns: [200, 0, 90, 0, 70, 0, 110],
-            columns_shown: [true, false, true, true, false, true, false],
+            columns: [200, 0, 90, 0, 70, 0, 110, 0, 0, 130, 0, 0],
+            columns_shown: [
+                true, false, true, true, false, true, false, false, true, false, false, false,
+            ],
             single_click: true,
             compact: true,
             start_home: false,

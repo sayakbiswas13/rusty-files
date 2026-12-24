@@ -193,8 +193,24 @@ impl Workspace {
         let needle = text.trim().to_lowercase();
         // Whatever was being searched inside files is no longer wanted.
         self.content_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(phrase) = needle.strip_prefix(theme::ANYWHERE_PREFIX) {
+            // Documents, Desktop, Downloads, Pictures, Music, Videos: wherever Windows keeps them.
+            let roots = self
+                .known_places
+                .iter()
+                .filter(|place| {
+                    !matches!(
+                        place.kind,
+                        bolt_core::places::PlaceKind::Home | bolt_core::places::PlaceKind::Folder
+                    )
+                })
+                .map(|place| place.path.clone())
+                .collect();
+            return self.content_query(needle.clone(), phrase.trim().to_string(), roots, cx);
+        }
         if let Some(phrase) = needle.strip_prefix(theme::CONTENT_PREFIX) {
-            return self.content_query(needle.clone(), phrase.trim().to_string(), cx);
+            let roots = vec![self.tab().path.clone()];
+            return self.content_query(needle.clone(), phrase.trim().to_string(), roots, cx);
         }
         if let Some(palette) = self.palette.as_mut().filter(|p| p.content.is_some()) {
             // Leaving a search inside files: its results are not name matches.
@@ -275,7 +291,8 @@ impl Workspace {
     }
 
     /// `content:words` looks inside the files of the current folder and its subfolders.
-    fn content_query(&mut self, query: String, phrase: String, cx: &mut Context<Self>) {
+    /// `anywhere:words` does the same through the user's personal folders.
+    fn content_query(&mut self, query: String, phrase: String, roots: Vec<PathBuf>, cx: &mut Context<Self>) {
         self.search_generation += 1;
         let generation = self.search_generation;
         let wanted = phrase.chars().count() >= theme::CONTENT_MIN_CHARS;
@@ -295,7 +312,7 @@ impl Workspace {
         }
         let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
         self.content_cancel = cancel.clone();
-        let (root, tx) = (self.tab().path.clone(), self.ops_tx.clone());
+        let tx = self.ops_tx.clone();
         cx.background_executor()
             .spawn(async move {
                 let limits = bolt_core::content::Limits {
@@ -309,18 +326,26 @@ impl Workspace {
                 let started = std::time::Instant::now();
                 let mut hits = Vec::new();
                 let mut sent = std::time::Instant::now();
-                let summary = bolt_core::content::search(&root, &phrase, limits, &cancel, |hit| {
-                    hits.push(hit);
-                    if sent.elapsed() >= theme::CONTENT_BATCH {
-                        sent = std::time::Instant::now();
-                        let _ = tx.send_blocking(OpMsg::ContentHits {
-                            generation,
-                            hits: hits.clone(),
-                            summary: None,
-                            took: started.elapsed(),
-                        });
+                let mut summary = bolt_core::content::Summary::default();
+                for root in &roots {
+                    let part = bolt_core::content::search(root, &phrase, limits, &cancel, |hit| {
+                        hits.push(hit);
+                        if sent.elapsed() >= theme::CONTENT_BATCH {
+                            sent = std::time::Instant::now();
+                            let _ = tx.send_blocking(OpMsg::ContentHits {
+                                generation,
+                                hits: hits.clone(),
+                                summary: None,
+                                took: started.elapsed(),
+                            });
+                        }
+                    });
+                    summary.stopped_early |= part.stopped_early;
+                    if hits.len() >= limits.max_hits {
+                        summary.stopped_early = true;
+                        break;
                     }
-                });
+                }
                 if !cancel.load(std::sync::atomic::Ordering::Relaxed) {
                     let _ = tx.send_blocking(OpMsg::ContentHits {
                         generation,
@@ -358,7 +383,8 @@ impl Workspace {
                 let folder = hit
                     .path
                     .parent()
-                    .and_then(|parent| parent.strip_prefix(&root).ok())
+                    // Under the folder shown: the part below it. Anywhere else: the whole folder.
+                    .map(|parent| parent.strip_prefix(&root).unwrap_or(parent))
                     .map(|rest| rest.display().to_string())
                     .filter(|rest| !rest.is_empty());
                 let detail = match folder {
@@ -494,7 +520,11 @@ impl Workspace {
             && let Some(state) = palette.content
         {
             let files = palette.found.map_or(0, |(files, _)| files);
-            let folder = bolt_core::path::display_name(&self.tab().path);
+            let folder = if palette.query.starts_with(theme::ANYWHERE_PREFIX) {
+                "your personal folders".to_string()
+            } else {
+                bolt_core::path::display_name(&self.tab().path).to_string()
+            };
             return match state {
                 ContentState::Running => {
                     format!("Searching inside files in {folder}\u{2026}  {} found", thousands(files))
@@ -591,7 +621,13 @@ impl Workspace {
                         .child(match palette.content {
                             Some(ContentState::Running) => "Searching inside files\u{2026}".to_string(),
                             None if palette.query == theme::CONTENT_PREFIX.trim_end_matches(':') => String::new(),
-                            _ if palette.query.trim_start_matches(theme::CONTENT_PREFIX).trim().is_empty() => {
+                            _ if palette
+                                .query
+                                .trim_start_matches(theme::CONTENT_PREFIX)
+                                .trim_start_matches(theme::ANYWHERE_PREFIX)
+                                .trim()
+                                .is_empty() =>
+                            {
                                 "Type words after content: to look inside the files of this folder.".to_string()
                             }
                             _ => format!("Nothing matches \u{201C}{}\u{201D}.", palette.query),
@@ -617,7 +653,7 @@ impl Workspace {
                     .pb(theme::S2)
                     .text_size(theme::TEXT_CAPTION)
                     .text_color(t.text_secondary)
-                    .child("Narrow with ext:pdf  kind:folder  size:>10mb  date:week  \u{00B7}  content:words looks inside files here"),
+                    .child("Narrow with ext:pdf  kind:folder  size:>10mb  date:week  \u{00B7}  content:words looks inside files here, anywhere:words in your personal folders"),
             );
         let scrim = div()
             .absolute()

@@ -39,6 +39,8 @@ pub enum Dialog {
     ArchivePassword {
         archive: PathBuf,
         error: Option<&'static str>,
+        /// Set when the password is for opening one file inside it: where it is and its name.
+        item: Option<(String, String)>,
     },
     /// The password for a new encrypted ZIP of these items.
     NewPassword {
@@ -93,12 +95,13 @@ pub enum OpMsg {
     AskPassword {
         archive: PathBuf,
         wrong: bool,
+        item: Option<(String, String)>,
     },
     /// Dimensions and authors read for the columns that show them.
     Props {
         tab_id: u64,
         token: Arc<std::sync::atomic::AtomicBool>,
-        items: Vec<(Vec<u16>, (String, String))>,
+        items: Vec<(Vec<u16>, bolt_core::details::Extras)>,
     },
     /// Computers or shared folders found on the network.
     Network {
@@ -197,6 +200,12 @@ impl Workspace {
 
     /// True, with a message, when the active tab is inside an archive: nothing there can be changed.
     fn zip_blocks(&self) -> bool {
+        if self.tab().deep && !self.tab().is_page() {
+            let _ = self.ops_tx.try_send(OpMsg::Notice(
+                "This view only shows pictures. Turn off Pictures from subfolders to change files.".into(),
+            ));
+            return true;
+        }
         let inside = self.tab().zip.is_some() && !self.tab().is_page();
         if inside {
             let _ = self.ops_tx.try_send(OpMsg::Notice(
@@ -215,25 +224,40 @@ impl Workspace {
         };
         let strip = item.matches('/').count();
         let tx = self.ops_tx.clone();
+        let password = self.zip_passwords.get(&archive).cloned();
         self.set_notice(format!("Opening {name}\u{2026}"), cx);
         cx.background_executor()
             .spawn(async move {
+                let ask = |wrong: bool| OpMsg::AskPassword {
+                    archive: archive.clone(),
+                    wrong,
+                    item: Some((inner.clone(), name.clone())),
+                };
+                let items = [item];
+                if password.is_none() && bolt_core::zip::items_encrypted(&archive, &items) {
+                    let _ = tx.send(ask(false)).await;
+                    return;
+                }
                 let stamp = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|d| d.as_nanos())
                     .unwrap_or_default();
-                let dest = std::env::temp_dir()
-                    .join("Rusty Files")
-                    .join(format!("zip-{}-{stamp}", std::process::id()));
+                let dest = bolt_core::zip::unpack_root().join(format!("zip-{}-{stamp}", std::process::id()));
                 let unpacked = std::fs::create_dir_all(&dest)
                     .map_err(|error| error.to_string())
-                    .and_then(|_| bolt_core::zip::extract_items(&archive, &[item], strip, &dest));
+                    .and_then(|_| {
+                        bolt_core::zip::extract_items_with(&archive, &items, strip, &dest, password.as_deref())
+                    });
                 match unpacked {
                     Ok(()) => {
                         let label = name.clone();
                         bolt_core::shell::open_with_default(dest.join(&name), move |error| {
                             let _ = tx.send_blocking(OpMsg::Notice(format!("Couldn\u{2019}t open {label}: {error}")));
                         });
+                    }
+                    Err(error) if error == "Wrong password" => {
+                        let _ = std::fs::remove_dir(&dest);
+                        let _ = tx.send(ask(true)).await;
                     }
                     Err(error) => {
                         let _ = tx
@@ -418,12 +442,15 @@ impl Workspace {
         match msg {
             OpMsg::Notice(text) => self.set_notice(text, cx),
             OpMsg::Go(path) => self.navigate(path, window, cx),
-            OpMsg::AskPassword { archive, wrong } => {
+            OpMsg::AskPassword { archive, wrong, item } => {
+                if wrong {
+                    self.zip_passwords.remove(&archive);
+                }
                 // One question at a time: a second protected archive waits for the next Extract.
                 if self.dialog.is_none() {
                     self.name_input.update(cx, |input, cx| input.set_value("", window, cx));
                     let error = wrong.then_some("Wrong password");
-                    self.open_dialog(Dialog::ArchivePassword { archive, error }, window, cx);
+                    self.open_dialog(Dialog::ArchivePassword { archive, error, item }, window, cx);
                 }
             }
             OpMsg::Props { tab_id, token, items } => {
@@ -433,6 +460,11 @@ impl Workspace {
                     .find(|t| t.id == tab_id && Arc::ptr_eq(&t.props_cancel, &token))
                 {
                     tab.props.extend(items);
+                    // A list sorted by one of these values takes the new ones in.
+                    let sorted = matches!(tab.sort.key, bolt_core::SortKey::Extra(_)) && tab.id == self.tab().id;
+                    if sorted {
+                        self.rebuild_view(cx);
+                    }
                     cx.notify();
                 }
             }
@@ -974,7 +1006,11 @@ impl Workspace {
             .spawn(async move {
                 for archive in archives {
                     if bolt_core::archive::needs_password(&archive) {
-                        let _ = tx.send_blocking(OpMsg::AskPassword { archive, wrong: false });
+                        let _ = tx.send_blocking(OpMsg::AskPassword {
+                            archive,
+                            wrong: false,
+                            item: None,
+                        });
                         continue;
                     }
                     let text = match bolt_core::archive::extract(&archive) {
@@ -1189,6 +1225,16 @@ impl Workspace {
                     })
                 });
             }
+            Dialog::ArchivePassword {
+                archive,
+                item: Some((inner, name)),
+                ..
+            } => {
+                self.name_input.update(cx, |input, cx| input.set_value("", window, cx));
+                // Kept in memory only, so the next file from this archive opens without asking.
+                self.zip_passwords.insert(archive.clone(), typed);
+                self.open_from_zip(archive, inner, name, cx);
+            }
             Dialog::ArchivePassword { archive, .. } => {
                 self.name_input.update(cx, |input, cx| input.set_value("", window, cx));
                 self.set_notice("Extracting\u{2026}".into(), cx);
@@ -1201,7 +1247,11 @@ impl Workspace {
                                 folder.file_name().unwrap_or_default().to_string_lossy()
                             )),
                             Err(error) if error == "Wrong password" || error == "Type a password" => {
-                                OpMsg::AskPassword { archive, wrong: true }
+                                OpMsg::AskPassword {
+                                    archive,
+                                    wrong: true,
+                                    item: None,
+                                }
                             }
                             Err(error) => OpMsg::Notice(format!("Couldn\u{2019}t extract: {error}")),
                         };
@@ -1568,6 +1618,15 @@ impl Workspace {
                     if printable || crate::icons::is_picture(ext) {
                         items.push(item(I::PRINT, "Print and picture tools", "", C::ActionsMenu));
                     }
+                    // Windows' own actions, run by their verb.
+                    if theme::MOUNTABLE.contains(&kind.as_str()) {
+                        items.push(item(I::DRIVE_DISC, "Mount", "", C::Verb("mount")));
+                    }
+                    items.push(item(I::SHARE, "Share", "", C::Verb("Windows.ModernShare")));
+                    items.push(item(I::STAR, "Add to Favourites", "", C::Verb("pintohomefile")));
+                } else if single {
+                    items.push(item(I::PIN, "Pin to Quick access", "", C::Verb("pintohome")).divider());
+                    items.push(item(I::PIN, "Pin to Start", "", C::Verb("PinToStartScreen")));
                 }
                 items.push(item(I::FILE_LINK, "Create shortcut", "", C::CreateShortcut));
                 if single {
@@ -1842,6 +1901,15 @@ impl Workspace {
                     ] {
                         rows.push(item(glyph, label, tick(view == mode), C::View(mode)));
                     }
+                    rows.push(
+                        item(
+                            I::VIEW_GALLERY,
+                            "Pictures from subfolders",
+                            tick(self.tab().deep),
+                            C::Deep,
+                        )
+                        .divider(),
+                    );
                 }
                 rows[1].divider = true;
                 if let Some(menu) = &mut self.menu {
@@ -1997,6 +2065,7 @@ impl Workspace {
                 self.group_by(key, cx);
             }
             C::View(mode) => self.set_view_mode(mode, cx),
+            C::Deep => self.toggle_deep(window, cx),
             C::Sub(_)
             | C::SortMenu
             | C::ViewMenu
@@ -2160,8 +2229,20 @@ impl Workspace {
             .iter()
             .find(|drive| drive.letter.trim_end_matches('\\').eq_ignore_ascii_case(&shown));
         match drive.map(|drive| drive.kind) {
-            Some(bolt_core::places::DriveKind::Removable | bolt_core::places::DriveKind::Optical) => {
+            Some(kind @ (bolt_core::places::DriveKind::Removable | bolt_core::places::DriveKind::Optical)) => {
                 items.push(item(I::UNPLUG, "Eject", "", C::VerbOn(path.clone(), "eject")).divider());
+                if kind == bolt_core::places::DriveKind::Removable {
+                    // Opens Windows' own Format window, which asks before it does anything.
+                    items.push(item(
+                        I::DRIVE_DISC,
+                        "Format\u{2026}",
+                        "",
+                        C::VerbOn(path.clone(), "format"),
+                    ));
+                }
+            }
+            Some(bolt_core::places::DriveKind::Fixed) => {
+                items.push(item(I::DRIVE_DISC, "Format\u{2026}", "", C::VerbOn(path.clone(), "format")).divider());
             }
             Some(bolt_core::places::DriveKind::Network) => {
                 items.push(item(I::UNPLUG, "Disconnect\u{2026}", "", C::NetDrive(true)).divider());

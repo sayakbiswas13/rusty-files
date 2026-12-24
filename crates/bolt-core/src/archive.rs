@@ -70,7 +70,7 @@ pub fn compress_as(sources: &[PathBuf], ext: &str) -> Result<PathBuf, String> {
 }
 
 /// A password is something `tar.exe` can take on its command line: no control characters, not empty.
-fn usable_password(password: &str) -> Result<(), String> {
+pub(crate) fn usable_password(password: &str) -> Result<(), String> {
     if password.is_empty() {
         return Err("Type a password".into());
     }

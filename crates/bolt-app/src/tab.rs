@@ -102,6 +102,9 @@ pub struct Tab {
     pub home: bool,
     /// Showing the Recycle Bin page instead of the folder.
     pub bin: bool,
+    /// Showing the pictures of this folder and everything under it, as one list. Names are then
+    /// paths below the folder, and nothing can be changed from here.
+    pub deep: bool,
     /// Set while the tab shows the inside of a ZIP file: the archive and the place inside it.
     pub zip: Option<(PathBuf, String)>,
     pub back: Vec<PathBuf>,
@@ -135,7 +138,7 @@ pub struct Tab {
     /// Stops the size calculation when the tab moves on.
     pub size_cancel: Arc<std::sync::atomic::AtomicBool>,
     /// Dimensions and authors read from the files, by name, for the columns that show them.
-    pub props: std::collections::HashMap<Vec<u16>, (String, String)>,
+    pub props: std::collections::HashMap<Vec<u16>, bolt_core::details::Extras>,
     pub props_cancel: Arc<std::sync::atomic::AtomicBool>,
     pub sizing: bool,
     /// Columns in the grid as last laid out (1 in the list).
@@ -179,6 +182,7 @@ impl Tab {
             title: bolt_core::path::display_name(&path).into(),
             home: false,
             bin: false,
+            deep: false,
             zip: None,
             listing_path: path.clone(),
             listing_generation: 0,
@@ -238,6 +242,24 @@ impl Tab {
     }
 
     /// The sort to build the view with: groups only exist in the details list.
+    /// For a sort by a column that is read from each file: its value for every entry, in entry order.
+    pub fn sort_values(&self) -> Option<Vec<Vec<u16>>> {
+        let bolt_core::SortKey::Extra(which) = self.sort.key else {
+            return None;
+        };
+        Some(
+            (0..self.listing.len())
+                .map(|i| {
+                    self.props
+                        .get(self.listing.name(i))
+                        .and_then(|values| values.get(which as usize))
+                        .map(|value| value.encode_utf16().collect())
+                        .unwrap_or_default()
+                })
+                .collect(),
+        )
+    }
+
     pub fn sort_spec(&self) -> SortSpec {
         SortSpec {
             group: self.sort.group.filter(|_| self.view_mode == ViewMode::List),
@@ -266,6 +288,7 @@ impl Tab {
         self.home = false;
         self.bin = false;
         self.zip = None;
+        self.deep = false;
     }
 
     pub fn select_only(&mut self, entry: u32) {

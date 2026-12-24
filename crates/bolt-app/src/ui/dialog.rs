@@ -81,14 +81,17 @@ impl Workspace {
                 false,
                 None,
             ),
-            Dialog::ArchivePassword { archive, error } => (
+            Dialog::ArchivePassword { archive, error, item } => (
                 format!(
                     "Password for {}",
                     archive.file_name().unwrap_or_default().to_string_lossy()
                 )
                 .into(),
-                "This archive is protected. It is extracted into a new folder next to it.".into(),
-                "Extract",
+                match item {
+                    Some((_, name)) => format!("{name} is protected. The password is kept until you close Rusty Files.").into(),
+                    None => "This archive is protected. It is extracted into a new folder next to it.".into(),
+                },
+                if item.is_some() { "Open" } else { "Extract" },
                 false,
                 *error,
             ),

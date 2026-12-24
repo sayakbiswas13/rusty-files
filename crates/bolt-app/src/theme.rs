@@ -135,6 +135,11 @@ pub const COL_DEFAULTS: [Pixels; COLS] = [
     COL_ATTRS,
     COL_DIMENSIONS,
     COL_AUTHORS,
+    COL_AUTHORS,
+    COL_AUTHORS,
+    COL_SIZE,
+    COL_MODIFIED,
+    COL_AUTHORS,
 ];
 pub const COL_LABELS: [&str; COLS] = [
     "Date modified",
@@ -144,9 +149,16 @@ pub const COL_LABELS: [&str; COLS] = [
     "Attributes",
     "Dimensions",
     "Authors",
+    "Title",
+    "Album",
+    "Length",
+    "Date taken",
+    "Camera",
 ];
 /// Shown unless the user turns them off.
-pub const COL_WANTED: [bool; COLS] = [true, true, true, false, false, false, false];
+pub const COL_WANTED: [bool; COLS] = [
+    true, true, true, false, false, false, false, false, false, false, false, false,
+];
 /// Folder suggestions under the path bar.
 pub const PATH_SUGGEST_SHOWN: usize = 8;
 pub const PATH_SUGGEST_SCANNED: usize = 50_000;
@@ -650,18 +662,32 @@ pub const COL_AUTHORS: Pixels = px(160.);
 /// The first of the columns whose text is read from each file in the background.
 pub const COL_FIRST_READ: usize = 5;
 /// File types that can have dimensions or authors; the rest are never opened for those columns.
-pub const PROPS_TYPES: [&str; 26] = [
-    "jpg", "jpeg", "png", "gif", "bmp", "tif", "tiff", "webp", "heic", "mp4", "mov", "mkv", "avi", "wmv", "webm",
-    "mp3", "m4a", "flac", "wma", "docx", "xlsx", "pptx", "doc", "xls", "ppt", "pdf",
+pub const PROPS_TYPES: [&str; 31] = [
+    "wav", "aac", "ogg", "opus", "m4v", "jpg", "jpeg", "png", "gif", "bmp", "tif", "tiff", "webp", "heic", "mp4",
+    "mov", "mkv", "avi", "wmv", "webm", "mp3", "m4a", "flac", "wma", "docx", "xlsx", "pptx", "doc", "xls", "ppt",
+    "pdf",
 ];
 /// At most this many files per folder are read for those columns.
 pub const PROPS_MAX: usize = 20_000;
 /// How often read values are handed to the list.
 pub const PROPS_BATCH: Duration = Duration::from_millis(150);
+/// Copies unpacked to open a file from inside an archive are removed once this old.
+pub const UNPACKED_KEPT: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often the seek bar catches up with the player.
 pub const PLAYER_TICK: Duration = Duration::from_millis(200);
 /// Height of the area that takes clicks around a player bar, and the width of the volume bar.
 pub const PLAYER_HIT: Pixels = px(16.);
 pub const PLAYER_VOLUME_WIDTH: Pixels = px(96.);
+/// The view that gathers pictures from subfolders: which files, and how many at most.
+pub const DEEP_TYPES: [&str; 6] = ["png", "jpg", "jpeg", "gif", "bmp", "webp"];
+pub const DEEP_MAX: usize = 20_000;
+/// Like `content:`, but looks through the user's personal folders instead of the folder shown.
+pub const ANYWHERE_PREFIX: &str = "anywhere:";
+/// Scrolling benchmark: frames timed, rows moved per frame, and the smallest folder it runs on.
+pub const PERF_SCROLL_FRAMES: usize = 600;
+pub const PERF_SCROLL_STEP: usize = 3;
+pub const PERF_SCROLL_MIN_ROWS: usize = 1000;
+/// Disc and disk images Windows can mount as a drive.
+pub const MOUNTABLE: [&str; 4] = ["iso", "img", "vhd", "vhdx"];
 /// Media that plays with a picture; other media gets the small player.
 pub const VIDEO_TYPES: [&str; 9] = ["mp4", "mkv", "mov", "avi", "wmv", "webm", "m4v", "mpg", "mpeg"];

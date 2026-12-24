@@ -284,7 +284,8 @@ not done or not verified. Things worth knowing before changing code:
 - ZIP as a folder: `bolt_core::zip` reads only the central directory (hostile input: every length checked) and
   `load_dir` uses it when `zip::split` finds a `.zip` file in the tab's path; `Tab::zip` is then set
   (`ListMsg::InArchive`). Inside, everything that changes files is refused by `Workspace::zip_blocks`, the menu is
-  `open_zip_menu`, and files open from a copy unpacked under `%TEMP%\Rusty Files` (never cleaned up yet).
+  `open_zip_menu`, and files open from a copy unpacked under `%TEMP%\Rusty Files` (`zip::clean_unpacked` removes day-old ones at start-up).
+  A protected item asks for the password (`Dialog::ArchivePassword { item }`), kept in `Workspace::zip_passwords`.
 - List columns after the name are indexed 0..`theme::COLS` (Date modified, Type, Size, Date created, Attributes;
   labels in `theme::COL_LABELS`); their text comes from `content.rs::column_text`. `Entry::created` is filled by
   `Listing::stamp_created` after a push (0 inside archives). To add a column: `settings::COLUMNS`, the theme
@@ -319,6 +320,21 @@ not done or not verified. Things worth knowing before changing code:
 - Copies show Windows' own progress window (`OpUi::System`): pause and the speed graph come with it.
 - Tests: look at a menu's screenshot before clicking in it. A blind click once hit "Copy path" and put a path on
   the user's clipboard.
+- Read columns: `details::extras` returns `details::EXTRAS` values per file (Dimensions, Authors, Title, Album,
+  Length, Date taken, Camera), kept in `Tab::props`. Sorting by one is `SortKey::Extra(n)`: only `rebuild_view`
+  passes the values (`Tab::sort_values`, `OrderView::build_with`); the folder loader sorts such a view by name and
+  `OpMsg::Props` re-sorts. A new column also needs its place in the order list in `content.rs` (`for ix in [2, 0, ..]`).
+- Pictures from subfolders: `Tab::deep` (View menu, `toggle_deep`); `load_dir` then uses `bolt_core::deep::collect`,
+  entry names are paths below the folder, and `zip_blocks` refuses changes. `toggle_deep` calls `start_load`, not
+  `refresh`, because `load` puts the folder's remembered view back.
+- Old documents (.doc, .xls, .ppt, .rtf) are `rich::Kind::Filtered`: their IFilters are apartment-threaded, so
+  `filter_text` runs through `on_single_thread`, and `Init` must ask for index attributes or no text comes back.
+- PDF pages: `Workspace::preview_page`, `rich::load_page`; `sync_preview_rich` reloads when the page changes.
+- `anywhere:words` in the palette is `content:` over the known folders (`theme::ANYWHERE_PREFIX`).
+- Windows' own actions in the menus (Share, Add to Favourites, Pin to Start, Mount, Format) are shell verbs through
+  `C::Verb` / `C::VerbOn`. **Do not click them in a test**: they change the user's Start menu, Home or drives.
+- `BOLT_PERF_SCROLL=1` (with `BOLT_PERF_OUT`): scrolls the first folder of 1,000+ rows for 600 frames, records the
+  frame gaps and exits.
 - `BOLT_TEST_POSTED_POINTER=1` keeps posted (fake) pointer moves from being discarded as stale; tests only.
 
 ## Working rules
